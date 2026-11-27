@@ -588,6 +588,7 @@
 
 <svelte:window on:paste={onPaste} />
 
+<div class="h-screen w-screen">
 <SkillTree
   {clickNode}
   {circledNode}
@@ -945,6 +946,7 @@
     <a href="https://github.com/Vilsol/timeless-jewels" target="_blank" rel="noopener">Source (Github)</a>
   </div>
 </SkillTree>
+</div>
 
 <style lang="postcss">
   .selection-button {

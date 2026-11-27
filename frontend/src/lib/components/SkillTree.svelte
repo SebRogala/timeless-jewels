@@ -549,31 +549,27 @@
     event.stopImmediatePropagation();
   };
 
+  // The canvas fills its container, which the page sizes next to the search panel.
   let width = 0;
   let height = 0;
-  const resize = () => {
-    width = window.innerWidth;
-    height = window.innerHeight;
-  };
 
   let initialized = false;
-  $: {
-    if (!initialized && skillTree) {
-      initialized = true;
-      offsetX = skillTree.min_x + (window.innerWidth / 2) * scaling;
-      offsetY = skillTree.min_y + (window.innerHeight / 2) * scaling;
-    }
-    resize();
+  $: if (!initialized && skillTree && width && height) {
+    initialized = true;
+    offsetX = skillTree.min_x + (width / 2) * scaling;
+    offsetY = skillTree.min_y + (height / 2) * scaling;
   }
 </script>
 
-<svelte:window on:pointerup={mouseUp} on:pointermove={mouseMove} on:resize={resize} />
+<svelte:window on:pointerup={mouseUp} on:pointermove={mouseMove} />
 
-{#if width && height}
-  <div on:resize={resize} style="touch-action: none; cursor: {cursor}">
-    <Canvas {width} {height} on:pointerdown={mouseDown} on:wheel={onScroll}>
-      <Layer {render} />
-    </Canvas>
-    <slot />
-  </div>
-{/if}
+<div class="w-full h-full overflow-hidden" bind:clientWidth={width} bind:clientHeight={height}>
+  {#if width && height}
+    <div style="touch-action: none; cursor: {cursor}">
+      <Canvas {width} {height} on:pointerdown={mouseDown} on:wheel={onScroll}>
+        <Layer {render} />
+      </Canvas>
+      <slot />
+    </div>
+  {/if}
+</div>
