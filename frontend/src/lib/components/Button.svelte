@@ -101,7 +101,7 @@
   }
 
   .spread {
-    @apply justify-between;
+    @apply justify-between gap-1;
   }
 
   .link {
