@@ -444,7 +444,8 @@ describe('extra stat groups — appended to every trade link', () => {
         { id: 'explicit.stat_1910205563', min: null, max: null }
       ]
     },
-    { type: 'or', enabled: false, filters: [{ id: 'explicit.stat_1724614884', min: 2, max: 5 }] }
+    { type: 'or', enabled: false, filters: [{ id: 'explicit.stat_1724614884', min: 2, max: 5 }] },
+    { type: 'not', enabled: true, filters: [{ id: 'explicit.stat_2697019412' }] }
   ];
   const expectedExtras = [
     {
@@ -455,7 +456,8 @@ describe('extra stat groups — appended to every trade link', () => {
         { id: 'explicit.stat_1910205563', value: {} }
       ]
     },
-    { type: 'or', disabled: true, filters: [{ id: 'explicit.stat_1724614884', value: { min: 2, max: 5 } }] }
+    { type: 'or', disabled: true, filters: [{ id: 'explicit.stat_1724614884', value: { min: 2, max: 5 } }] },
+    { type: 'not', disabled: false, filters: [{ id: 'explicit.stat_2697019412', value: {} }] }
   ];
   // single seed, specific conqueror over 3 batches, Any over 3 batches
   const cases: [string | null, { seed: number }[]][] = [
@@ -508,7 +510,8 @@ describe('extra stat groups — appended to every trade link', () => {
 describe('parseExtraTradeGroups — stored groups', () => {
   const valid: ExtraTradeGroup[] = [
     { type: 'and', enabled: true, filters: [{ id: 'explicit.stat_1355915086', min: 1, max: null }] },
-    { type: 'or', enabled: false, filters: [] }
+    { type: 'or', enabled: false, filters: [] },
+    { type: 'not', enabled: true, filters: [{ id: 'explicit.stat_2697019412' }] }
   ];
 
   // keep:critical — a malformed entry would crash the results page on every reload.

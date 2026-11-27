@@ -1,9 +1,16 @@
 <script lang="ts">
   import Select from 'svelte-select';
   import type { ExtraTradeGroup, ExtraTradeStat } from '../skill_tree';
+  import { extraTradeGroupTypes } from '../skill_tree';
 
   export let stats: ExtraTradeStat[];
   export let groups: ExtraTradeGroup[] = [];
+
+  const typeTitles: Record<ExtraTradeGroup['type'], string> = {
+    and: 'Match all stats',
+    or: 'Match any stat',
+    not: 'Exclude listings with any of these stats'
+  };
 
   $: statText = Object.fromEntries(stats.map((s) => [s.id, s.text]));
 
@@ -38,22 +45,18 @@
     <div class="border-white/50 border p-2 flex flex-col gap-2" class:opacity-50={!group.enabled}>
       <div class="flex flex-row gap-2">
         <div class="flex flex-row">
-          <button
-            class="bg-neutral-500/20 p-1 px-3 rounded-l"
-            class:selected={group.type === 'and'}
-            aria-pressed={group.type === 'and'}
-            title="Match all stats"
-            on:click={() => (group.type = 'and')}>
-            AND
-          </button>
-          <button
-            class="bg-neutral-500/20 p-1 px-3 rounded-r"
-            class:selected={group.type === 'or'}
-            aria-pressed={group.type === 'or'}
-            title="Match any stat"
-            on:click={() => (group.type = 'or')}>
-            OR
-          </button>
+          {#each extraTradeGroupTypes as type, t}
+            <button
+              class="bg-neutral-500/20 p-1 px-3"
+              class:rounded-l={t === 0}
+              class:rounded-r={t === extraTradeGroupTypes.length - 1}
+              class:selected={group.type === type}
+              aria-pressed={group.type === type}
+              title={typeTitles[type]}
+              on:click={() => (group.type = type)}>
+              {type.toUpperCase()}
+            </button>
+          {/each}
         </div>
         <button
           class="bg-neutral-500/20 p-1 px-3 rounded"

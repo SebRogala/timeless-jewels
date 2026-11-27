@@ -81,8 +81,11 @@ export interface ExtraTradeFilter {
   max?: number | null;
 }
 
+// PoE trade stat group types: `not` excludes listings that have any of the group's stats.
+export const extraTradeGroupTypes = ['and', 'or', 'not'] as const;
+
 export interface ExtraTradeGroup {
-  type: 'and' | 'or';
+  type: (typeof extraTradeGroupTypes)[number];
   filters: ExtraTradeFilter[];
   enabled: boolean;
 }
@@ -99,7 +102,7 @@ const isExtraTradeFilter = (f: unknown): f is ExtraTradeFilter =>
 const isExtraTradeGroup = (g: unknown): g is ExtraTradeGroup =>
   typeof g === 'object' &&
   g !== null &&
-  ['and', 'or'].includes((g as ExtraTradeGroup).type) &&
+  extraTradeGroupTypes.includes((g as ExtraTradeGroup).type) &&
   typeof (g as ExtraTradeGroup).enabled === 'boolean' &&
   Array.isArray((g as ExtraTradeGroup).filters) &&
   (g as ExtraTradeGroup).filters.every(isExtraTradeFilter);
@@ -179,7 +182,7 @@ interface TradeExtraFilter {
   value: { min?: number; max?: number };
 }
 interface TradeExtraStatGroup {
-  type: 'and' | 'or';
+  type: ExtraTradeGroup['type'];
   filters: TradeExtraFilter[];
   disabled: boolean;
 }
