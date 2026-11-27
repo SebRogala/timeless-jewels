@@ -395,6 +395,28 @@ describe('constructQueries — multi-batch links instead of silent truncation', 
   });
 });
 
+describe('constructQueries — seed groups packed in ranked order', () => {
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+  // keep:regression — joined search groups often leave 46–135 seeds, and those links carried empty seed groups.
+  it.each([
+    { count: 50, expected: [[range(1, 45), range(46, 50)]] },
+    { count: 91, expected: [[range(1, 45), range(46, 90), [91]]] },
+    {
+      count: 230,
+      expected: [
+        [range(1, 45), range(46, 90), range(91, 135), range(136, 180)],
+        [range(181, 225), range(226, 230)]
+      ]
+    }
+  ])('$count seeds fill each group to 45 in order, with no empty groups', ({ count, expected }) => {
+    const qs = constructQueries(5, 'Caspiro', seedsUpTo(count));
+    expect(
+      qs.map((q) => q.query.stats.map((g) => g.filters.map((f: { value: { min: number } }) => f.value.min)))
+    ).toEqual(expected);
+  });
+});
+
 describe('trade listing status', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -459,10 +481,11 @@ describe('extra stat groups — appended to every trade link', () => {
     { type: 'or', disabled: true, filters: [{ id: 'explicit.stat_1724614884', value: { min: 2, max: 5 } }] },
     { type: 'not', disabled: false, filters: [{ id: 'explicit.stat_2697019412', value: {} }] }
   ];
-  // single seed, specific conqueror over 3 batches, Any over 3 batches
+  // single seed, specific conqueror over 3 batches and over a partly filled 2nd batch, Any over 3 batches
   const cases: [string | null, { seed: number }[]][] = [
     ['Venarius', seeds(100)],
     ['Venarius', seedsUpTo(400)],
+    ['Venarius', seedsUpTo(230)],
     [null, seedsUpTo(100)]
   ];
 

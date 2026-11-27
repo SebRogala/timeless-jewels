@@ -294,21 +294,18 @@ export const constructQuery = <T extends SeedRef>(
   } else {
     // Selected-conqueror deep-dive: too many matches to compare against
     // other conquerors meaningfully, so chunk the selected conqueror's seeds
-    // across all 4 stat groups. First group enabled, rest toggleable.
+    // into full stat groups, at most 4 and never an empty one. First group
+    // enabled, rest toggleable.
     const selectedId = tradeStatNames[jewel][conqueror];
-    for (let i = 0; i < max_filters; i++) {
+    for (const [i, batch] of chunk(result.slice(0, max_query_length), max_filter_length).entries()) {
       final_query.push({
         type: 'count',
         value: { min: 1 },
-        filters: [],
+        filters: batch.map((r) => ({
+          id: selectedId,
+          value: { min: r.seed, max: r.seed }
+        })),
         disabled: i != 0
-      });
-    }
-    for (const [i, r] of result.slice(0, max_query_length).entries()) {
-      const index = Math.floor(i / max_filter_length);
-      final_query[index].filters.push({
-        id: selectedId,
-        value: { min: r.seed, max: r.seed }
       });
     }
   }
