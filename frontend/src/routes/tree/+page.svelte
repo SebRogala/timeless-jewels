@@ -551,9 +551,9 @@
       return {};
     }
   };
-  const saveExtraTradeGroups = (groups: { [key: number]: ExtraTradeGroup[] }) => {
+  const saveExtraTradeGroups = (byJewel: { [key: number]: ExtraTradeGroup[] }) => {
     try {
-      localStorage.setItem('extraTradeGroups', JSON.stringify(groups));
+      localStorage.setItem('extraTradeGroups', JSON.stringify(byJewel));
     } catch {
       // Storage is unavailable or full; the groups still apply for this visit.
     }
