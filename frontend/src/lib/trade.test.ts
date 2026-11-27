@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { constructQueries, constructQuery, seedsPerQuery, tradeStatNames, tradeUrl } from './trade';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  constructQueries,
+  constructQuery,
+  openTrade,
+  resolveTradeStatus,
+  seedsPerQuery,
+  tradeStatNames,
+  tradeUrl
+} from './trade';
 
 const seeds = (...n: number[]) => n.map((seed) => ({ seed }));
 const stripPrefix = (id: string) => id.replace('explicit.pseudo_timeless_jewel_', '');
@@ -382,5 +390,44 @@ describe('constructQueries — multi-batch links instead of silent truncation', 
 
   it('returns no queries for an empty result set', () => {
     expect(constructQueries(5, 'Caspiro', [])).toEqual([]);
+  });
+});
+
+describe('trade listing status', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // Callers that pass no status keep the pre-select behaviour.
+  it('defaults to any', () => {
+    expect(constructQuery(5, 'Caspiro', seeds(100)).query.status.option).toBe('any');
+  });
+
+  it('carries the status into every batch of a multi-link result', () => {
+    const qs = constructQueries(5, 'Caspiro', seedsUpTo(400), 'securable');
+    expect(qs.map((q) => q.query.status.option)).toEqual(['securable', 'securable', 'securable']);
+  });
+
+  it('carries the status into the single-result trade link', () => {
+    const open = vi.fn();
+    vi.stubGlobal('window', { open });
+    openTrade(5, 'Caspiro', seeds(100), 'PC', 'Standard', 'securable');
+
+    const url = open.mock.calls[0][0] as URL;
+    expect(JSON.parse(url.searchParams.get('q') ?? '').query.status.option).toBe('securable');
+  });
+});
+
+describe('resolveTradeStatus — persisted choice and legacy toggle migration', () => {
+  it.each([
+    { stored: 'securable', legacy: null, expected: 'securable' },
+    { stored: 'available', legacy: 'legacy', expected: 'available' },
+    { stored: null, legacy: 'legacy', expected: 'online' },
+    { stored: null, legacy: 'modern', expected: 'any' },
+    { stored: null, legacy: null, expected: 'any' },
+    { stored: 'bogus', legacy: 'legacy', expected: 'online' },
+    { stored: 'bogus', legacy: null, expected: 'any' }
+  ])('stored=$stored, tradersMode=$legacy resolves to $expected', ({ stored, legacy, expected }) => {
+    expect(resolveTradeStatus(stored, legacy)).toBe(expected);
   });
 });

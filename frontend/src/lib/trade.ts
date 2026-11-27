@@ -46,6 +46,34 @@ const platformRealms: { [key: string]: string } = {
   Playstation: 'sony'
 };
 
+// The trade site's listing status filter, in the order it shows them
+// (https://www.pathofexile.com/api/trade/data/filters, status_filters).
+export const tradeStatuses = [
+  { value: 'available', label: 'Instant Buyout and In Person' },
+  { value: 'securable', label: 'Instant Buyout' },
+  { value: 'onlineleague', label: 'In Person (Online in League)' },
+  { value: 'online', label: 'In Person (Online)' },
+  { value: 'any', label: 'Any' }
+] as const;
+
+export type TradeStatus = (typeof tradeStatuses)[number]['value'];
+
+const defaultTradeStatus: TradeStatus = 'any';
+
+/**
+ * Read back a persisted status. `legacyTradersMode` is the value of the
+ * retired "Legacy Traders" toggle, which sent `online`; it only applies while
+ * no status has been stored yet.
+ */
+export const resolveTradeStatus = (stored: string | null, legacyTradersMode: string | null): TradeStatus => {
+  const known = tradeStatuses.find((s) => s.value === stored);
+  if (known) {
+    return known.value;
+  }
+
+  return legacyTradersMode === 'legacy' ? 'online' : defaultTradeStatus;
+};
+
 const max_filter_length = 45;
 const max_filters = 4;
 
@@ -96,7 +124,7 @@ export const constructQuery = <T extends SeedRef>(
   jewel: number,
   conqueror: string | null,
   result: T[],
-  isLegacyTradersMode = false
+  status: TradeStatus = defaultTradeStatus
 ) => {
   const max_query_length = max_filter_length * max_filters;
 
@@ -183,7 +211,7 @@ export const constructQuery = <T extends SeedRef>(
 
   return {
     query: {
-      status: { option: isLegacyTradersMode ? 'online' : 'any' },
+      status: { option: status },
       stats: final_query
     },
     sort: { price: 'asc' }
@@ -201,11 +229,9 @@ export const constructQueries = <T extends SeedRef>(
   jewel: number,
   conqueror: string | null,
   results: T[],
-  isLegacyTradersMode = false
+  status: TradeStatus = defaultTradeStatus
 ): TradeQuery[] =>
-  chunk(results, seedsPerQuery(jewel, conqueror)).map((batch) =>
-    constructQuery(jewel, conqueror, batch, isLegacyTradersMode)
-  );
+  chunk(results, seedsPerQuery(jewel, conqueror)).map((batch) => constructQuery(jewel, conqueror, batch, status));
 
 export const tradeUrl = (platform: string, league: string): string => {
   if (!platform || typeof platform !== 'string') {
@@ -235,5 +261,5 @@ export const openTrade = <T extends SeedRef>(
   results: T[],
   platform: string,
   league: string,
-  isLegacyTradersMode = false
-) => openQuery(constructQuery(jewel, conqueror, results, isLegacyTradersMode), platform, league);
+  status: TradeStatus = defaultTradeStatus
+) => openQuery(constructQuery(jewel, conqueror, results, status), platform, league);
