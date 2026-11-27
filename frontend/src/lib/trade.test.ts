@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { constructQueries, constructQuery, seedsPerQuery, tradeStatNames, tradeUrl } from './trade';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ExtraTradeGroup } from './trade';
+import {
+  constructQueries,
+  constructQuery,
+  openTrade,
+  parseExtraTradeGroups,
+  seedsPerQuery,
+  tradeStatNames,
+  tradeUrl
+} from './trade';
 
 const seeds = (...n: number[]) => n.map((seed) => ({ seed }));
 const stripPrefix = (id: string) => id.replace('explicit.pseudo_timeless_jewel_', '');
@@ -382,5 +391,105 @@ describe('constructQueries — multi-batch links instead of silent truncation', 
 
   it('returns no queries for an empty result set', () => {
     expect(constructQueries(5, 'Caspiro', [])).toEqual([]);
+  });
+});
+
+describe('extra stat groups — appended to every trade link', () => {
+  const extras: ExtraTradeGroup[] = [
+    {
+      type: 'and',
+      enabled: true,
+      filters: [
+        { id: 'explicit.stat_1355915086', min: 1 },
+        { id: 'explicit.stat_1910205563', min: null, max: null }
+      ]
+    },
+    { type: 'or', enabled: false, filters: [{ id: 'explicit.stat_1724614884', min: 2, max: 5 }] }
+  ];
+  const expectedExtras = [
+    {
+      type: 'and',
+      disabled: false,
+      filters: [
+        { id: 'explicit.stat_1355915086', value: { min: 1 } },
+        { id: 'explicit.stat_1910205563', value: {} }
+      ]
+    },
+    { type: 'or', disabled: true, filters: [{ id: 'explicit.stat_1724614884', value: { min: 2, max: 5 } }] }
+  ];
+  // single seed, specific conqueror over 3 batches, Any over 3 batches
+  const cases: [string | null, { seed: number }[]][] = [
+    ['Venarius', seeds(100)],
+    ['Venarius', seedsUpTo(400)],
+    [null, seedsUpTo(100)]
+  ];
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('every batch ends with the extra groups, in order, mapped to trade filters', () => {
+    for (const [conqueror, results] of cases) {
+      const qs = constructQueries(4, conqueror, results, false, extras);
+      expect(qs.length, `${conqueror}@${results.length}`).toBe(constructQueries(4, conqueror, results).length);
+      for (const q of qs) {
+        expect(q.query.stats.slice(-extras.length), `${conqueror}@${results.length}`).toEqual(expectedExtras);
+      }
+    }
+  });
+
+  it('seed groups are the same with and without extra groups', () => {
+    for (const [conqueror, results] of cases) {
+      const plain = constructQueries(4, conqueror, results);
+      const withExtras = constructQueries(4, conqueror, results, false, extras);
+      expect(
+        withExtras.map((q) => q.query.stats.slice(0, -extras.length)),
+        `${conqueror}@${results.length}`
+      ).toEqual(plain.map((q) => q.query.stats));
+    }
+  });
+
+  it('groups without stats leave the query unchanged', () => {
+    const empty: ExtraTradeGroup[] = [{ type: 'and', enabled: true, filters: [] }];
+    expect(constructQueries(4, 'Venarius', seedsUpTo(200), false, empty)).toEqual(
+      constructQueries(4, 'Venarius', seedsUpTo(200))
+    );
+  });
+
+  it('the single-result trade link carries the extra groups', () => {
+    const open = vi.fn();
+    vi.stubGlobal('window', { open });
+    openTrade(4, 'Venarius', seeds(100), 'PC', 'Standard', false, extras);
+    const query = JSON.parse(new URL(open.mock.calls[0][0]).searchParams.get('q'));
+    expect(query.query.stats.slice(-extras.length)).toEqual(expectedExtras);
+  });
+});
+
+describe('parseExtraTradeGroups — stored groups', () => {
+  const valid: ExtraTradeGroup[] = [
+    { type: 'and', enabled: true, filters: [{ id: 'explicit.stat_1355915086', min: 1, max: null }] },
+    { type: 'or', enabled: false, filters: [] }
+  ];
+
+  // keep:critical — a malformed entry would crash the results page on every reload.
+  it('keeps well-formed jewel entries and drops malformed ones', () => {
+    const stored = {
+      4: valid,
+      1: {},
+      2: [{ type: 'and' }],
+      3: [{ type: 'xor', enabled: true, filters: [] }],
+      5: [{ type: 'and', enabled: true, filters: [{ id: 7 }] }],
+      6: [{ type: 'and', enabled: true, filters: [{ id: 'x', min: '1' }] }],
+      7: [...valid, null],
+      8: [{ type: 'and', filters: [] }],
+      9: [{ type: 'or', enabled: true, filters: {} }]
+    };
+    expect(parseExtraTradeGroups(stored)).toEqual({ 4: valid });
+  });
+
+  it('returns no groups when the stored value is not an object', () => {
+    for (const stored of [null, 'groups', 4, [valid]]) {
+      expect(parseExtraTradeGroups(stored), JSON.stringify(stored)).toEqual({});
+    }
   });
 });

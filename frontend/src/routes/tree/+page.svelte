@@ -4,12 +4,22 @@
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import type { Node } from '../../lib/skill_tree_types';
-  import { getAffectedNodes, skillTree, translateStat, constructQueries, openQuery, seedsPerQuery } from '../../lib/skill_tree';
+  import {
+    getAffectedNodes,
+    skillTree,
+    translateStat,
+    constructQueries,
+    extraTradeStats,
+    openQuery,
+    parseExtraTradeGroups,
+    seedsPerQuery
+  } from '../../lib/skill_tree';
   import * as perf from '../../lib/perf';
   import { syncWrap } from '../../lib/worker';
   import { proxy } from 'comlink';
-  import type { ReverseSearchConfig, StatConfig, TradeQuery } from '../../lib/skill_tree';
+  import type { ExtraTradeGroup, ReverseSearchConfig, StatConfig, TradeQuery } from '../../lib/skill_tree';
   import SearchResults from '../../lib/components/SearchResults.svelte';
+  import ExtraTradeGroups from '../../lib/components/ExtraTradeGroups.svelte';
   import { statValues } from '../../lib/values';
   import { data, calculator } from '../../lib/types';
   import { onMount } from 'svelte';
@@ -511,13 +521,33 @@
 
   $: league && localStorage.setItem('league', league.value);
 
+  // Keyed by jewel type, since the stats on offer differ per jewel.
+  const loadExtraTradeGroups = (): { [key: number]: ExtraTradeGroup[] } => {
+    try {
+      return parseExtraTradeGroups(JSON.parse(localStorage.getItem('extraTradeGroups') || '{}'));
+    } catch {
+      return {};
+    }
+  };
+  const saveExtraTradeGroups = (groups: { [key: number]: ExtraTradeGroup[] }) => {
+    try {
+      localStorage.setItem('extraTradeGroups', JSON.stringify(groups));
+    } catch {
+      // Storage is unavailable or full; the groups still apply for this visit.
+    }
+  };
+  const extraTradeGroups = loadExtraTradeGroups();
+  $: saveExtraTradeGroups(extraTradeGroups);
+  $: searchExtraTradeGroups = extraTradeGroups[searchJewel] ?? [];
+  let showExtraTrade = false;
+
   // A trade link holds a limited number of seeds, so a large result set is
   // spread over several links rather than being truncated.
   let showTradeLinks = false;
   let tradeQueries: TradeQuery[] = [];
   $: tradeQueries =
     searchResults && searchResults.raw.length
-      ? constructQueries(searchJewel, searchConqueror, searchResults.raw, isLegacyTradersMode)
+      ? constructQueries(searchJewel, searchConqueror, searchResults.raw, isLegacyTradersMode, searchExtraTradeGroups)
       : [];
 
   $: tradeBatchSize = seedsPerQuery(searchJewel, searchConqueror);
@@ -590,6 +620,14 @@
                   disabled={!searchResults}>
                   Grouped
                 </button>
+                {#if extraTradeStats[searchJewel]}
+                  <button
+                    class="p-1 px-3 bg-blue-500/40 rounded whitespace-nowrap"
+                    aria-expanded={showExtraTrade}
+                    on:click={() => (showExtraTrade = !showExtraTrade)}>
+                    Trade + ({searchExtraTradeGroups.filter((g) => g.enabled && g.filters.length > 0).length})
+                  </button>
+                {/if}
                 <button
                   class="p-1 px-3 bg-blue-500/40 rounded disabled:bg-blue-900/40 whitespace-nowrap"
                   on:click={() => (isLegacyTradersMode = !isLegacyTradersMode)}
@@ -813,6 +851,9 @@
         {/if}
 
         {#if searchResults && results}
+          {#if showExtraTrade && extraTradeStats[searchJewel]}
+            <ExtraTradeGroups stats={extraTradeStats[searchJewel]} bind:groups={extraTradeGroups[searchJewel]} />
+          {/if}
           {#if showTradeLinks}
             <!-- A loose search can produce hundreds of batches; keep them from
                  pushing the results list off screen. -->
@@ -826,7 +867,7 @@
               {/each}
             </div>
           {/if}
-          <SearchResults {searchResults} {groupResults} {highlight} jewel={searchJewel} conqueror={searchConqueror} platform={platform.value} league={league.value} isLegacyTradersMode={isLegacyTradersMode} />
+          <SearchResults {searchResults} {groupResults} {highlight} jewel={searchJewel} conqueror={searchConqueror} platform={platform.value} league={league.value} isLegacyTradersMode={isLegacyTradersMode} extraTradeGroups={searchExtraTradeGroups} />
         {/if}
       </div>
     </div>

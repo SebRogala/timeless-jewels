@@ -354,10 +354,12 @@ export const translateStat = (id: number, roll?: number | undefined): string => 
 export {
   constructQuery,
   constructQueries,
+  extraTradeStats,
   openQuery,
   openTrade,
+  parseExtraTradeGroups,
   seedsPerQuery,
   tradeStatNames,
   tradeUrl
 } from './trade';
-export type { TradeQuery } from './trade';
+export type { ExtraTradeGroup, ExtraTradeStat, TradeQuery } from './trade';
