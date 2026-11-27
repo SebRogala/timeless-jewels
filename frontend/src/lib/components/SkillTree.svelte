@@ -29,6 +29,7 @@
   export let highlighted: number[] = [];
   export let disabled: number[] = [];
   export let highlightJewels = false;
+  export let groupRings: { color: string; nodes: number[] }[] = [];
 
   const slowTime = derived(t, (values) => {
     if ((!highlighted || !highlighted.length) && !highlightJewels) {
@@ -311,6 +312,16 @@
         context.arc(rotatedPos.x, rotatedPos.y, (touchDistance + 30) / scaling, 0, Math.PI * 2);
         context.stroke();
       }
+
+      groupRings.forEach((ring, i) => {
+        if (ring.nodes.indexOf(node.skill) >= 0) {
+          context.strokeStyle = ring.color;
+          context.lineWidth = 2;
+          context.beginPath();
+          context.arc(rotatedPos.x, rotatedPos.y, (touchDistance + 10 + i * 12) / scaling, 0, Math.PI * 2);
+          context.stroke();
+        }
+      });
 
       if (distance(rotatedPos, mousePos) < touchDistance / scaling) {
         newHoverNode = node;

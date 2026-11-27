@@ -329,6 +329,8 @@ export interface SearchWithSeed {
     passive: number;
     stats: { [key: string]: number };
   }[];
+  // Set on a seed joined from several search groups: each group's own match, in group order.
+  groupMatches?: SearchWithSeed[];
 }
 
 export interface SearchResults {
