@@ -348,6 +348,10 @@ export const constructQueries = <T extends SeedRef>(
     constructQuery(jewel, conqueror, batch, status, extraGroups)
   );
 
+/** Header of the trade links list, e.g. "22 links · 3,822 seeds · 3 opened". */
+export const batchesSummary = (links: number, seeds: number, opened: number): string =>
+  [`${links} links`, `${seeds.toLocaleString('en-US')} seeds`, ...(opened > 0 ? [`${opened} opened`] : [])].join(' · ');
+
 export const tradeUrl = (platform: string, league: string): string => {
   if (!platform || typeof platform !== 'string') {
     platform = 'PC';

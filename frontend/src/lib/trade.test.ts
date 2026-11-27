@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExtraTradeGroup } from './trade';
 import {
+  batchesSummary,
   constructQueries,
   constructQuery,
   openTrade,
@@ -557,5 +558,15 @@ describe('parseExtraTradeGroups — stored groups', () => {
     for (const stored of [null, 'groups', 4, [valid]]) {
       expect(parseExtraTradeGroups(stored), JSON.stringify(stored)).toEqual({});
     }
+  });
+});
+
+describe('batchesSummary — trade links list header', () => {
+  // keep:happy
+  it.each([
+    { opened: 3, expected: '22 links · 3,822 seeds · 3 opened' },
+    { opened: 0, expected: '22 links · 3,822 seeds' }
+  ])('counts links, seeds and $opened opened links', ({ opened, expected }) => {
+    expect(batchesSummary(22, 3822, opened)).toBe(expected);
   });
 });

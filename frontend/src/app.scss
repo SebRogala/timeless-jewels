@@ -38,6 +38,36 @@ input {
   border-radius: 3px;
 }
 
-.burger-menu > div {
-  @apply w-5 h-0.5 bg-white my-1;
+// svelte-select sizing for the search panel's Dropdown component.
+.dropdown {
+  --height: 32px;
+  --font-size: 13px;
+  --border: 1px solid transparent;
+  --border-hover: 1px solid transparent;
+  --border-focused: 1px solid theme('colors.orange.700');
+  --border-radius: 3px;
+  --padding: 0 8px 0 10px;
+  --value-container-padding: 0;
+  --selected-item-padding: 0;
+  --placeholder-color: theme('colors.neutral.400');
+  --chevron-width: 16px;
+  --chevron-height: 16px;
+  --chevron-color: theme('colors.neutral.400');
+  --chevron-border: 0;
+  --clear-select-width: 24px;
+  --clear-select-color: theme('colors.neutral.400');
+  --item-height: 29px;
+  --item-padding: 0 10px;
+  --list-border-radius: 3px;
+
+  &.sm {
+    --height: 28px;
+  }
+}
+
+// Thin scrollbars for lists inside the search panel, including the virtual lists' own scroller.
+.thin-scroll,
+.thin-scroll .virtual-list-wrapper {
+  scrollbar-width: thin;
+  scrollbar-color: theme('colors.neutral.600') transparent;
 }

@@ -1,6 +1,5 @@
 <script lang="ts">
   import SkillTree from '../../lib/components/SkillTree.svelte';
-  import Select from 'svelte-select';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import type { Node } from '../../lib/skill_tree_types';
@@ -27,7 +26,6 @@
   } from '../../lib/skill_tree';
   import type { SearchGroup } from '../../lib/search_groups';
   import {
-    MAX_SEARCH_GROUPS,
     groupColor,
     joinSearchResults,
     newSearchGroup,
@@ -36,6 +34,20 @@
   } from '../../lib/search_groups';
   import SearchResults from '../../lib/components/SearchResults.svelte';
   import ExtraTradeGroups from '../../lib/components/ExtraTradeGroups.svelte';
+  import BatchesPopover from '../../lib/components/BatchesPopover.svelte';
+  import Button from '../../lib/components/Button.svelte';
+  import Dropdown from '../../lib/components/Dropdown.svelte';
+  import Field from '../../lib/components/Field.svelte';
+  import GroupTabs from '../../lib/components/GroupTabs.svelte';
+  import Note from '../../lib/components/Note.svelte';
+  import NumberInput from '../../lib/components/NumberInput.svelte';
+  import PanelHeader from '../../lib/components/PanelHeader.svelte';
+  import SearchSidebar from '../../lib/components/SearchSidebar.svelte';
+  import SeedStatList from '../../lib/components/SeedStatList.svelte';
+  import SegmentedControl from '../../lib/components/SegmentedControl.svelte';
+  import StatRow from '../../lib/components/StatRow.svelte';
+  import TradeBar from '../../lib/components/TradeBar.svelte';
+  import TradeSettingsPopover from '../../lib/components/TradeSettingsPopover.svelte';
   import { statValues } from '../../lib/values';
   import { data, calculator } from '../../lib/types';
   import { onMount } from 'svelte';
@@ -70,6 +82,10 @@
     : undefined;
 
   $: isAnyConqueror = selectedConqueror?.value === ANY_CONQUEROR;
+  $: conquerorValid =
+    !!selectedJewel &&
+    !!selectedConqueror &&
+    (isAnyConqueror || Object.keys(data.TimelessJewelConquerors[selectedJewel.value]).indexOf(selectedConqueror.value) >= 0);
 
   let seed: number = searchParams.has('seed') ? parseInt(searchParams.get('seed')) : 0;
 
@@ -188,7 +204,7 @@
     })
     .filter((s) => !(s.value in group.stats));
 
-  let statSelector: Select;
+  let statSelector: Dropdown;
   const selectStat = (stat: CustomEvent) => {
     groups[activeGroup].stats[stat.detail.value] = {
       weight: 1,
@@ -234,6 +250,10 @@
         }))
       : [];
 
+  // Trade links opened since the search started; marks only, never stored.
+  let openedSeeds = new Set<number>();
+  let openedBatches = new Set<number>();
+
   let results = false;
   let searching = false;
   let searchingGroup = 0;
@@ -265,6 +285,8 @@
     searchConqueror = isAnyConqueror ? null : selectedConqueror.value;
     searching = true;
     searchResults = undefined;
+    openedSeeds = new Set();
+    openedBatches = new Set();
 
     // A group without stats would match no seed, so it is skipped rather than
     // emptying the joined results.
@@ -293,6 +315,7 @@
     highlighted = passives;
     updateUrl();
   };
+  $: selectedSeed = highlighted.length > 0 ? seed : undefined;
 
   const selectAll = () => {
     groups[activeGroup].disabled.clear();
@@ -581,6 +604,41 @@
     showTradeLinks = false;
   }
 
+  const openBatch = (index: number) => {
+    openQuery(tradeQueries[index], platform.value, league.value);
+    openedBatches.add(index);
+    openedBatches = openedBatches;
+  };
+
+  const tradeSingle = () => openQuery(tradeQueries[0], platform.value, league.value);
+
+  const tradeFromExtra = () => {
+    if (tradeQueries.length > 1) {
+      showExtraTrade = false;
+      showTradeLinks = true;
+    } else {
+      tradeSingle();
+    }
+  };
+
+  $: tradeSummary = [
+    league?.label,
+    platform.label,
+    `${tradeStatuses.find((s) => s.value === tradeStatus)?.label} status`
+  ]
+    .filter((part) => !!part)
+    .join(' · ');
+
+  const showView = (view: 'config' | 'results') => {
+    results = view === 'results';
+    showTradeLinks = false;
+  };
+
+  $: seedRange = selectedJewel ? data.TimelessJewelSeedRanges[selectedJewel.value] : undefined;
+  $: searchProgress = seedRange
+    ? Math.max(0, Math.min(1, (currentSeed - seedRange.Min) / (seedRange.Max - seedRange.Min)))
+    : 0;
+
   onMount(() => {
     getLeagues();
   });
@@ -588,414 +646,229 @@
 
 <svelte:window on:paste={onPaste} />
 
-<div class="h-screen w-screen">
-<SkillTree
-  {clickNode}
-  {circledNode}
-  selectedJewel={selectedJewel?.value}
-  selectedConqueror={isAnyConqueror ? undefined : selectedConqueror?.value}
-  {highlighted}
-  {seed}
-  highlightJewels={!circledNode}
-  disabled={[...group.disabled]}
-  {groupRings}>
-  {#if !collapsed}
-    <div
-      class="w-screen md:w-10/12 lg:w-2/3 xl:w-1/2 2xl:w-5/12 3xl:w-1/3 4xl:w-1/4 min-w-[1200px] absolute top-0 left-0 bg-black/80 backdrop-blur-sm themed rounded-br-lg max-h-screen">
-      <div class="p-4 max-h-screen flex flex-col">
-        <div class="flex flex-row justify-between mb-2">
-          <div class="flex flex-row items-center">
-            <button class="burger-menu mr-3" on:click={() => (collapsed = true)}>
-              <div />
-              <div />
-              <div />
-            </button>
+<div class="relative flex h-screen w-screen overflow-hidden">
+  <div class="relative flex-1 min-w-0 h-full">
+    <SkillTree
+      {clickNode}
+      {circledNode}
+      selectedJewel={selectedJewel?.value}
+      selectedConqueror={isAnyConqueror ? undefined : selectedConqueror?.value}
+      {highlighted}
+      {seed}
+      highlightJewels={!circledNode}
+      disabled={[...group.disabled]}
+      {groupRings}>
+      <div class="text-orange-500 absolute bottom-0 right-0 m-2">
+        <a href="https://github.com/Vilsol/timeless-jewels" target="_blank" rel="noopener">Source (Github)</a>
+      </div>
+    </SkillTree>
+  </div>
 
-            <h3 class="flex-grow">
-              {#if results}
-                <span>Results</span>
-              {:else}
-                <span>Timeless Jewel</span>
-              {/if}
-            </h3>
-          </div>
-          {#if searchResults}
-            <div class="flex flex-row gap-2">
-              {#if results}
-                <Select items={leagues} bind:value={league} on:change={updateUrl} clearable={false} />
-                <Select items={platforms} bind:value={platform} on:change={updateUrl} clearable={false} />
-                <Select
-                  items={tradeStatuses}
-                  value={tradeStatuses.find((s) => s.value === tradeStatus)}
-                  on:change={(e) => (tradeStatus = e.detail.value)}
-                  clearable={false} />
-                <button
-                  class="p-1 px-3 bg-blue-500/40 rounded disabled:bg-blue-900/40 whitespace-nowrap"
-                  on:click={() =>
-                    tradeQueries.length > 1
-                      ? (showTradeLinks = !showTradeLinks)
-                      : openQuery(tradeQueries[0], platform.value, league.value)}
-                  disabled={tradeQueries.length === 0}>
-                  {#if tradeQueries.length > 1}
-                    Trade ({tradeQueries.length}) {showTradeLinks ? '^' : 'V'}
-                  {:else}
-                    Trade
-                  {/if}
-                </button>
-                <button
-                  class="p-1 px-3 bg-blue-500/40 rounded disabled:bg-blue-900/40"
-                  class:grouped={groupResults}
-                  on:click={() => (groupResults = !groupResults)}
-                  disabled={!searchResults}>
-                  Grouped
-                </button>
-                {#if extraTradeStats[searchJewel]}
-                  <button
-                    class="p-1 px-3 bg-blue-500/40 rounded whitespace-nowrap"
-                    aria-expanded={showExtraTrade}
-                    on:click={() => (showExtraTrade = !showExtraTrade)}>
-                    Trade + ({searchExtraTradeGroups.filter((g) => g.enabled && g.filters.length > 0).length})
-                  </button>
-                {/if}
-              {/if}
-              <button class="bg-neutral-100/20 px-4 p-1 rounded" on:click={() => (results = !results)}>
-                {results ? 'Config' : 'Results'}
-              </button>
-            </div>
+  <SearchSidebar bind:collapsed>
+    <PanelHeader
+      view={results ? 'results' : 'config'}
+      showViewSwitch={!!searchResults}
+      onCollapse={() => (collapsed = true)}
+      onView={showView} />
+
+    {#if !results}
+      <div class="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3">
+        <div class="grid gap-2" class:grid-cols-2={!!selectedJewel}>
+          <Field label="Jewel" id="jewel">
+            <Dropdown id="jewel" items={jewels} bind:value={selectedJewel} on:change={changeJewel} />
+          </Field>
+          {#if selectedJewel}
+            <Field label="Conqueror" id="conqueror">
+              <Dropdown id="conqueror" items={conquerorItems} bind:value={selectedConqueror} on:change={updateUrl} />
+            </Field>
           {/if}
         </div>
 
-        {#if !results}
-          <Select items={jewels} bind:value={selectedJewel} on:change={changeJewel} />
+        {#if selectedJewel}
+          {#if isAnyConqueror}
+            <Note>
+              Keystones are excluded from the search — they are the only passive the conqueror changes. Trade links will
+              match every conqueror.
+            </Note>
+          {/if}
 
-          {#if selectedJewel}
-            <div class="mt-4">
-              <h3 class="mb-2">Conqueror</h3>
-              <Select items={conquerorItems} bind:value={selectedConqueror} on:change={updateUrl} />
-              {#if isAnyConqueror}
-                <div class="mt-2 text-sm text-neutral-400">
-                  Keystones are excluded from the search — they are the only passive the conqueror changes. Trade links
-                  will match every conqueror.
-                </div>
-              {/if}
-            </div>
+          {#if conquerorValid}
+            <SegmentedControl
+              full
+              label="Mode"
+              options={[
+                { value: 'seed', label: 'Enter Seed', disabled: isAnyConqueror },
+                { value: 'stats', label: 'Select Stats' }
+              ]}
+              value={mode}
+              on:change={(e) => setMode(e.detail)} />
 
-            {#if selectedConqueror && (isAnyConqueror || Object.keys(data.TimelessJewelConquerors[selectedJewel.value]).indexOf(selectedConqueror.value) >= 0)}
-              <div class="mt-4 w-full flex flex-row">
-                <button
-                  class="selection-button"
-                  class:selected={mode === 'seed'}
-                  on:click={() => setMode('seed')}
-                  disabled={isAnyConqueror}>
-                  Enter Seed
-                </button>
-                <button class="selection-button" class:selected={mode === 'stats'} on:click={() => setMode('stats')}>
-                  Select Stats
-                </button>
-              </div>
-
-              {#if mode === 'seed'}
-                <div class="mt-4">
-                  <h3 class="mb-2">Seed</h3>
-                  <input
-                    type="number"
-                    bind:value={seed}
-                    on:input={onSeedInput}
-                    on:blur={updateUrl}
-                    min={data.TimelessJewelSeedRanges[selectedJewel.value].Min}
-                    max={data.TimelessJewelSeedRanges[selectedJewel.value].Max} />
-                  {#if seed < data.TimelessJewelSeedRanges[selectedJewel.value].Min || seed > data.TimelessJewelSeedRanges[selectedJewel.value].Max}
-                    <div class="mt-2">
-                      Seed must be between {data.TimelessJewelSeedRanges[selectedJewel.value].Min}
-                      and {data.TimelessJewelSeedRanges[selectedJewel.value].Max}
-                    </div>
-                  {/if}
-                </div>
-
-                {#if seed >= data.TimelessJewelSeedRanges[selectedJewel.value].Min && seed <= data.TimelessJewelSeedRanges[selectedJewel.value].Max}
-                  <div class="flex flex-row mt-4 items-end">
-                    <div class="flex-grow">
-                      <h3 class="mb-2">Sort Order</h3>
-                      <Select items={sortResults} bind:value={sortOrder} />
-                    </div>
-                    <div class="ml-2">
-                      <button
-                        class="bg-neutral-500/20 p-2 px-4 rounded"
-                        class:selected={colored}
-                        on:click={() => (colored = !colored)}>
-                        Colors
-                      </button>
-                    </div>
-                    <div class="ml-2">
-                      <button
-                        class="bg-neutral-500/20 p-2 px-4 rounded"
-                        class:selected={split}
-                        on:click={() => (split = !split)}>
-                        Split
-                      </button>
-                    </div>
-                  </div>
-
-                  {#if !split}
-                    <ul class="mt-4 overflow-auto" class:rainbow={colored}>
-                      {#each sortCombined(combineResults(seedResults, colored, 'all'), sortOrder.value) as r}
-                        <li>
-                          <button
-                            type="button"
-                            class="cursor-pointer text-left w-full"
-                            on:click={() => highlight(seed, r.passives)}>
-                            <span class="font-bold" class:text-white={(statValues[r.id] || 0) < 3}
-                              >({r.passives.length})</span>
-                            <span class="text-white">{@html r.stat}</span>
-                          </button>
-                        </li>
-                      {/each}
-                    </ul>
-                  {:else}
-                    <div class="overflow-auto mt-4">
-                      <h3>Notables</h3>
-                      <ul class="mt-1" class:rainbow={colored}>
-                        {#each sortCombined(combineResults(seedResults, colored, 'notables'), sortOrder.value) as r}
-                          <li>
-                            <button
-                              type="button"
-                              class="cursor-pointer text-left w-full"
-                              on:click={() => highlight(seed, r.passives)}>
-                              <span class="font-bold" class:text-white={(statValues[r.id] || 0) < 3}
-                                >({r.passives.length})</span>
-                              <span class="text-white">{@html r.stat}</span>
-                            </button>
-                          </li>
-                        {/each}
-                      </ul>
-
-                      <h3 class="mt-2">Smalls</h3>
-                      <ul class="mt-1" class:rainbow={colored}>
-                        {#each sortCombined(combineResults(seedResults, colored, 'passives'), sortOrder.value) as r}
-                          <li>
-                            <button
-                              type="button"
-                              class="cursor-pointer text-left w-full"
-                              on:click={() => highlight(seed, r.passives)}>
-                              <span class="font-bold" class:text-white={(statValues[r.id] || 0) < 3}
-                                >({r.passives.length})</span>
-                              <span class="text-white">{@html r.stat}</span>
-                            </button>
-                          </li>
-                        {/each}
-                      </ul>
-                    </div>
-                  {/if}
+            {#if mode === 'seed'}
+              <Field label="Seed" id="seed">
+                <NumberInput
+                  id="seed"
+                  align="left"
+                  bind:value={seed}
+                  on:input={onSeedInput}
+                  on:blur={updateUrl}
+                  min={data.TimelessJewelSeedRanges[selectedJewel.value].Min}
+                  max={data.TimelessJewelSeedRanges[selectedJewel.value].Max}
+                  invalid={seed < data.TimelessJewelSeedRanges[selectedJewel.value].Min ||
+                    seed > data.TimelessJewelSeedRanges[selectedJewel.value].Max} />
+                {#if seed < data.TimelessJewelSeedRanges[selectedJewel.value].Min || seed > data.TimelessJewelSeedRanges[selectedJewel.value].Max}
+                  <Note tone="error">
+                    Seed must be between {data.TimelessJewelSeedRanges[selectedJewel.value].Min}
+                    and {data.TimelessJewelSeedRanges[selectedJewel.value].Max}
+                  </Note>
                 {/if}
-              {:else if mode === 'stats'}
-                <div class="mt-4">
-                  <div class="flex flex-row">
-                    {#each groups as g, i}
-                      <button
-                        class="selection-button"
-                        class:selected={i === activeGroup}
-                        on:click={() => (activeGroup = i)}
-                        disabled={searching}>
-                        {#if groups.length > 1}
-                          <span class="group-dot" style="background: {groupColor(i)}" />
-                        {/if}
-                        Group {i + 1}
-                        {#if groups.length > 1 && Object.keys(g.stats).length === 0}
-                          (skipped)
-                        {/if}
-                      </button>
-                    {/each}
-                    <button
-                      class="selection-button"
-                      title="Add group"
-                      on:click={addGroup}
-                      disabled={searching || groups.length >= MAX_SEARCH_GROUPS}>
-                      +
-                    </button>
+              </Field>
+
+              {#if seed >= data.TimelessJewelSeedRanges[selectedJewel.value].Min && seed <= data.TimelessJewelSeedRanges[selectedJewel.value].Max}
+                <div class="flex items-end gap-2">
+                  <div class="flex-1 min-w-0">
+                    <Field label="Sort Order" id="sort-order">
+                      <Dropdown id="sort-order" items={[...sortResults]} bind:value={sortOrder} clearable={false} />
+                    </Field>
                   </div>
-                  {#if groups.length > 1}
-                    <div class="mt-2 flex flex-row items-center justify-between text-sm text-neutral-400">
-                      <span>Seeds must match every group.</span>
-                      <button
-                        class="p-1 px-3 bg-red-500/40 rounded text-white"
-                        on:click={removeGroup}
-                        disabled={searching}>
-                        Remove Group {activeGroup + 1}
-                      </button>
-                    </div>
-                  {/if}
+                  <Button variant={colored ? 'pressed' : 'off'} pressed={colored} on:click={() => (colored = !colored)}>
+                    Colors
+                  </Button>
+                  <Button variant={split ? 'pressed' : 'off'} pressed={split} on:click={() => (split = !split)}>
+                    Split
+                  </Button>
                 </div>
-                <div class="mt-4">
-                  <h3 class="mb-2">Add Stat</h3>
-                  <Select items={statItems} on:change={selectStat} bind:this={statSelector} />
-                </div>
-                {#if Object.keys(group.stats).length > 0}
-                  <div class="mt-4 flex flex-col overflow-auto min-h-[100px]">
-                    {#each Object.keys(group.stats) as s}
-                      <div class="mb-4 flex flex-row items-start flex-col border-neutral-100/40 border-b pb-4">
-                        <div>
-                          <button
-                            class="p-2 px-4 bg-red-500/40 rounded mr-2"
-                            on:click={() => removeStat(group.stats[s].id)}>
-                            -
-                          </button>
-                          <span>{translateStat(group.stats[s].id)}</span>
-                        </div>
-                        <div class="mt-2 flex flex-row">
-                          <div class="mr-4 flex flex-row items-center">
-                            <div class="mr-2">Min:</div>
-                            <input type="number" min="0" bind:value={groups[activeGroup].stats[s].min} />
-                          </div>
-                          <div class="flex flex-row items-center">
-                            <div class="mr-2">Weight:</div>
-                            <input type="number" min="0" bind:value={groups[activeGroup].stats[s].weight} />
-                          </div>
-                        </div>
-                      </div>
-                    {/each}
-                  </div>
-                  <div class="flex flex-col mt-2">
-                    <div class="flex flex-row items-center">
-                      <div class="mr-2 min-w-fit">Min Total Weight:</div>
-                      <input type="number" min="0" bind:value={groups[activeGroup].minTotalWeight} />
-                    </div>
-                  </div>
-                  <div class="flex flex-col mt-4">
-                    <div class="flex flex-row">
-                      <button
-                        class="p-2 px-2 bg-yellow-500/40 rounded disabled:bg-yellow-900/40 mr-2"
-                        on:click={selectAll}
-                        disabled={searching || group.disabled.size == 0}>
-                        Select All
-                      </button>
-                      <button
-                        class="p-2 px-2 bg-yellow-500/40 rounded disabled:bg-yellow-900/40 mr-2"
-                        on:click={selectAllNotables}
-                        disabled={searching || group.disabled.size == 0}>
-                        Notables
-                      </button>
-                      <button
-                        class="p-2 px-2 bg-yellow-500/40 rounded disabled:bg-yellow-900/40 mr-2"
-                        on:click={selectAllPassives}
-                        disabled={searching || group.disabled.size == 0}>
-                        Passives
-                      </button>
-                      <button
-                        class="p-2 px-2 bg-yellow-500/40 rounded disabled:bg-yellow-900/40 flex-grow"
-                        on:click={deselectAll}
-                        disabled={searching || group.disabled.size >= affectedNodes.length}>
-                        Deselect
-                      </button>
-                    </div>
-                    <div class="flex flex-row mt-2">
-                      <button
-                        class="p-2 px-3 bg-green-500/40 rounded disabled:bg-green-900/40 flex-grow"
-                        on:click={() => search()}
-                        disabled={searching}>
-                        {#if searching}
-                          {#if groups.length > 1}Group {searchingGroup + 1}:{/if}
-                          {currentSeed} / {data.TimelessJewelSeedRanges[selectedJewel.value].Max}
-                        {:else}
-                          Search
-                        {/if}
-                      </button>
-                    </div>
+
+                {#if !split}
+                  <SeedStatList
+                    rows={sortCombined(combineResults(seedResults, colored, 'all'), sortOrder.value)}
+                    {colored}
+                    onSelect={(passives) => highlight(seed, passives)} />
+                {:else}
+                  <div class="flex flex-col gap-2">
+                    <SeedStatList
+                      title="Notables"
+                      rows={sortCombined(combineResults(seedResults, colored, 'notables'), sortOrder.value)}
+                      {colored}
+                      onSelect={(passives) => highlight(seed, passives)} />
+                    <SeedStatList
+                      title="Smalls"
+                      rows={sortCombined(combineResults(seedResults, colored, 'passives'), sortOrder.value)}
+                      {colored}
+                      onSelect={(passives) => highlight(seed, passives)} />
                   </div>
                 {/if}
               {/if}
-
-              {#if !circledNode}
-                <h2 class="mt-4">Click on a jewel socket</h2>
+            {:else if mode === 'stats' && circledNode}
+              <GroupTabs {groups} bind:active={activeGroup} disabled={searching} onAdd={addGroup} onRemove={removeGroup} />
+              <Dropdown items={statItems} placeholder="Add stat…" on:change={selectStat} bind:this={statSelector} />
+              {#if Object.keys(group.stats).length > 0}
+                <div class="flex flex-col">
+                  <StatRow head />
+                  {#each Object.keys(group.stats) as s}
+                    <StatRow
+                      text={translateStat(group.stats[s].id)}
+                      bind:min={groups[activeGroup].stats[s].min}
+                      bind:second={groups[activeGroup].stats[s].weight}
+                      onRemove={() => removeStat(group.stats[s].id)} />
+                  {/each}
+                </div>
+                <Field label="Min Total Weight" id="min-total-weight" inline>
+                  <NumberInput id="min-total-weight" width="w-[72px]" min={0} bind:value={groups[activeGroup].minTotalWeight} />
+                </Field>
+                <Field label="Passives in radius">
+                  <div class="flex flex-wrap gap-1.5">
+                    <Button variant="yellow" size="sm" on:click={selectAll} disabled={searching || group.disabled.size == 0}>
+                      Select All
+                    </Button>
+                    <Button
+                      variant="yellow"
+                      size="sm"
+                      on:click={selectAllNotables}
+                      disabled={searching || group.disabled.size == 0}>
+                      Notables
+                    </Button>
+                    <Button
+                      variant="yellow"
+                      size="sm"
+                      on:click={selectAllPassives}
+                      disabled={searching || group.disabled.size == 0}>
+                      Passives
+                    </Button>
+                    <Button
+                      variant="yellow"
+                      size="sm"
+                      on:click={deselectAll}
+                      disabled={searching || group.disabled.size >= affectedNodes.length}>
+                      Deselect
+                    </Button>
+                  </div>
+                </Field>
               {/if}
+            {/if}
+
+            {#if !circledNode}
+              <Note tone="heading">Click on a jewel socket</Note>
             {/if}
           {/if}
         {/if}
-
-        {#if searchResults && results}
-          {#if showExtraTrade && extraTradeStats[searchJewel]}
-            <ExtraTradeGroups stats={extraTradeStats[searchJewel]} bind:groups={extraTradeGroups[searchJewel]} />
-          {/if}
-          {#if showTradeLinks}
-            <!-- A loose search can produce hundreds of batches; keep them from
-                 pushing the results list off screen. -->
-            <div class="flex flex-wrap gap-2 my-2 max-h-40 overflow-y-auto shrink-0">
-              {#each tradeQueries as query, i}
-                <button
-                  class="p-1 px-3 bg-blue-500/40 rounded"
-                  on:click={() => openQuery(query, platform.value, league.value)}>
-                  Batch {i + 1} ({tradeBatchSizes[i]} seeds)
-                </button>
-              {/each}
-            </div>
-          {/if}
-          <SearchResults {searchResults} {groupResults} {highlight} jewel={searchJewel} conqueror={searchConqueror} platform={platform.value} league={league.value} {tradeStatus} extraTradeGroups={searchExtraTradeGroups} />
-        {/if}
       </div>
-    </div>
-  {:else}
-    <button
-      class="burger-menu absolute top-0 left-0 bg-black/80 backdrop-blur-sm rounded-br-lg p-4 pt-5"
-      on:click={() => (collapsed = false)}>
-      <div />
-      <div />
-      <div />
-    </button>
-  {/if}
 
-  <div class="text-orange-500 absolute bottom-0 right-0 m-2">
-    <a href="https://github.com/Vilsol/timeless-jewels" target="_blank" rel="noopener">Source (Github)</a>
-  </div>
-</SkillTree>
+      {#if mode === 'stats' && circledNode && conquerorValid && Object.keys(group.stats).length > 0}
+        <div class="flex-none p-3 border-t border-neutral-800">
+          {#if searching}
+            <Button variant="progress" full disabled progress={searchProgress}>
+              {#if groups.length > 1}Group {searchingGroup + 1}:{/if}
+              {currentSeed} / {data.TimelessJewelSeedRanges[selectedJewel.value].Max}
+            </Button>
+          {:else}
+            <Button variant="green" full on:click={() => search()}>Search</Button>
+          {/if}
+        </div>
+      {/if}
+    {/if}
+
+    {#if searchResults && results}
+      {#if showExtraTrade && extraTradeStats[searchJewel]}
+        <ExtraTradeGroups
+          stats={extraTradeStats[searchJewel]}
+          bind:groups={extraTradeGroups[searchJewel]}
+          tradeCount={tradeQueries.length}
+          onBack={() => (showExtraTrade = false)}
+          onTrade={tradeFromExtra} />
+      {:else}
+        <TradeBar
+          tradeCount={tradeQueries.length}
+          bind:batchesOpen={showTradeLinks}
+          bind:grouped={groupResults}
+          tradePlusCount={extraTradeStats[searchJewel]
+            ? searchExtraTradeGroups.filter((g) => g.enabled && g.filters.length > 0).length
+            : null}
+          summary={tradeSummary}
+          onTradeSingle={tradeSingle}
+          onTradePlus={() => (showExtraTrade = true)}>
+          <BatchesPopover
+            slot="batches"
+            batchSizes={tradeBatchSizes}
+            seedCount={searchResults.raw.length}
+            opened={openedBatches}
+            onOpen={openBatch} />
+          <TradeSettingsPopover slot="settings" {leagues} bind:league {platforms} bind:platform bind:tradeStatus />
+        </TradeBar>
+        <div class="flex-1 min-h-0">
+          <SearchResults
+            {searchResults}
+            {groupResults}
+            {highlight}
+            {selectedSeed}
+            bind:openedSeeds
+            jewel={searchJewel}
+            conqueror={searchConqueror}
+            platform={platform.value}
+            league={league.value}
+            {tradeStatus}
+            extraTradeGroups={searchExtraTradeGroups} />
+        </div>
+      {/if}
+    {/if}
+  </SearchSidebar>
 </div>
-
-<style lang="postcss">
-  .selection-button {
-    @apply bg-neutral-500/20 p-2 px-4 flex-grow;
-  }
-
-  .selection-button:not(:last-child) {
-    @apply border-r-2 border-black;
-  }
-
-  .selection-button:first-child {
-    @apply rounded-l;
-  }
-
-  .selection-button:last-child {
-    @apply rounded-r;
-  }
-
-  .selected {
-    @apply bg-neutral-100/20;
-  }
-
-  .group-dot {
-    @apply inline-block w-2 h-2 rounded-full mr-1;
-  }
-
-  .grouped {
-    @apply bg-pink-500/40 disabled:bg-pink-900/40;
-  }
-
-  .rainbow {
-    animation: colorRotate 2s linear 0s infinite;
-  }
-
-  @keyframes colorRotate {
-    from {
-      color: hsl(0, 100%, 50%);
-    }
-    25% {
-      color: hsl(90, 100%, 50%);
-    }
-    50% {
-      color: hsl(180, 100%, 50%);
-    }
-    75% {
-      color: hsl(270, 100%, 50%);
-    }
-    100% {
-      color: hsl(359, 100%, 50%);
-    }
-  }
-</style>
