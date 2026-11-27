@@ -4,7 +4,7 @@
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import type { Node } from '../../lib/skill_tree_types';
-  import { getAffectedNodes, skillTree, translateStat, constructQueries, openQuery, seedsPerQuery } from '../../lib/skill_tree';
+  import { getAffectedNodes, skillTree, translateStat, constructQueries, openQuery, resolveTradeStatus, seedsPerQuery, tradeStatuses } from '../../lib/skill_tree';
   import * as perf from '../../lib/perf';
   import { syncWrap } from '../../lib/worker';
   import { proxy } from 'comlink';
@@ -486,19 +486,10 @@
   let platform = platforms.find((p) => p.value === localStorage.getItem('platform')) || platforms[0];
   $: localStorage.setItem('platform', platform.value);
 
-  const TradersModes = {
-    legacy: {
-      value: 'legacy',
-      label: 'Legacy Traders'
-    },
-    modern: {
-      value: 'modern',
-      label: 'All Traders'
-    }
-  };
-
-  let isLegacyTradersMode = localStorage.getItem('tradersMode') === TradersModes.legacy.value || false;
-  $: localStorage.setItem('tradersMode', isLegacyTradersMode ? TradersModes.legacy.value : TradersModes.modern.value);
+  // 'tradersMode' is the retired "Legacy Traders" toggle, carried over once.
+  let tradeStatus = resolveTradeStatus(localStorage.getItem('tradeStatus'), localStorage.getItem('tradersMode'));
+  localStorage.removeItem('tradersMode');
+  $: localStorage.setItem('tradeStatus', tradeStatus);
 
   let leagues: { value: string; label: string }[] = [];
   let league: { value: string; label: string } | undefined;
@@ -517,7 +508,7 @@
   let tradeQueries: TradeQuery[] = [];
   $: tradeQueries =
     searchResults && searchResults.raw.length
-      ? constructQueries(searchJewel, searchConqueror, searchResults.raw, isLegacyTradersMode)
+      ? constructQueries(searchJewel, searchConqueror, searchResults.raw, tradeStatus)
       : [];
 
   $: tradeBatchSize = seedsPerQuery(searchJewel, searchConqueror);
@@ -547,7 +538,7 @@
   disabled={[...disabled]}>
   {#if !collapsed}
     <div
-      class="w-screen md:w-10/12 lg:w-2/3 xl:w-1/2 2xl:w-5/12 3xl:w-1/3 4xl:w-1/4 min-w-[820px] absolute top-0 left-0 bg-black/80 backdrop-blur-sm themed rounded-br-lg max-h-screen">
+      class="w-screen md:w-10/12 lg:w-2/3 xl:w-1/2 2xl:w-5/12 3xl:w-1/3 4xl:w-1/4 min-w-[1100px] absolute top-0 left-0 bg-black/80 backdrop-blur-sm themed rounded-br-lg max-h-screen">
       <div class="p-4 max-h-screen flex flex-col">
         <div class="flex flex-row justify-between mb-2">
           <div class="flex flex-row items-center">
@@ -570,6 +561,11 @@
               {#if results}
                 <Select items={leagues} bind:value={league} on:change={updateUrl} clearable={false} />
                 <Select items={platforms} bind:value={platform} on:change={updateUrl} clearable={false} />
+                <Select
+                  items={tradeStatuses}
+                  value={tradeStatuses.find((s) => s.value === tradeStatus)}
+                  on:change={(e) => (tradeStatus = e.detail.value)}
+                  clearable={false} />
                 <button
                   class="p-1 px-3 bg-blue-500/40 rounded disabled:bg-blue-900/40 whitespace-nowrap"
                   on:click={() =>
@@ -589,12 +585,6 @@
                   on:click={() => (groupResults = !groupResults)}
                   disabled={!searchResults}>
                   Grouped
-                </button>
-                <button
-                  class="p-1 px-3 bg-blue-500/40 rounded disabled:bg-blue-900/40 whitespace-nowrap"
-                  on:click={() => (isLegacyTradersMode = !isLegacyTradersMode)}
-                  disabled={!searchResults}>
-                  {isLegacyTradersMode ? TradersModes.legacy.label : TradersModes.modern.label}
                 </button>
               {/if}
               <button class="bg-neutral-100/20 px-4 p-1 rounded" on:click={() => (results = !results)}>
@@ -826,7 +816,7 @@
               {/each}
             </div>
           {/if}
-          <SearchResults {searchResults} {groupResults} {highlight} jewel={searchJewel} conqueror={searchConqueror} platform={platform.value} league={league.value} isLegacyTradersMode={isLegacyTradersMode} />
+          <SearchResults {searchResults} {groupResults} {highlight} jewel={searchJewel} conqueror={searchConqueror} platform={platform.value} league={league.value} {tradeStatus} />
         {/if}
       </div>
     </div>

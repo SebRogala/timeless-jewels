@@ -356,8 +356,10 @@ export {
   constructQueries,
   openQuery,
   openTrade,
+  resolveTradeStatus,
   seedsPerQuery,
   tradeStatNames,
+  tradeStatuses,
   tradeUrl
 } from './trade';
-export type { TradeQuery } from './trade';
+export type { TradeQuery, TradeStatus } from './trade';
