@@ -13,8 +13,10 @@
   export let league: string;
   export let isLegacyTradersMode = false;
 
+  const skillsSize = (r: SearchWithSeed) => r.skills.reduce((o, s) => o + 32 + Object.keys(s.stats).length * 24, 0);
+
   const computeSize = (r: SearchWithSeed) =>
-    8 + 48 + r.skills.reduce((o, s) => o + 32 + Object.keys(s.stats).length * 24, 0);
+    8 + 48 + (r.groupMatches ? r.groupMatches.reduce((o, m) => o + 32 + skillsSize(m), 0) : skillsSize(r));
 
   let expandedGroup: string | number = '';
 </script>

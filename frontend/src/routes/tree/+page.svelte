@@ -8,7 +8,15 @@
   import * as perf from '../../lib/perf';
   import { syncWrap } from '../../lib/worker';
   import { proxy } from 'comlink';
-  import type { ReverseSearchConfig, StatConfig, TradeQuery } from '../../lib/skill_tree';
+  import type { ReverseSearchConfig, SearchResults as SearchResultSet, TradeQuery } from '../../lib/skill_tree';
+  import type { SearchGroup } from '../../lib/search_groups';
+  import {
+    groupColor,
+    joinSearchResults,
+    newSearchGroup,
+    readSearchGroups,
+    writeSearchGroups
+  } from '../../lib/search_groups';
   import SearchResults from '../../lib/components/SearchResults.svelte';
   import { statValues } from '../../lib/values';
   import { data, calculator } from '../../lib/types';
@@ -102,17 +110,10 @@
             }))
         );
 
-  let selectedStats: Record<number, StatConfig> = {};
-  if (searchParams.has('stat')) {
-    searchParams.getAll('stat').forEach((s) => {
-      const nStat = parseInt(s);
-      selectedStats[nStat] = {
-        weight: 1,
-        min: 0,
-        id: nStat
-      };
-    });
-  }
+  let groups: SearchGroup[] = readSearchGroups(searchParams);
+  // Node clicks and the stat editor below act on this group.
+  let activeGroup = 0;
+  $: group = groups[activeGroup];
 
   let mode = searchParams.has('mode') ? searchParams.get('mode') : '';
 
@@ -122,8 +123,6 @@
     mode = 'stats';
   }
 
-  let disabled = new Set<number>();
-
   const updateUrl = () => {
     const url = new URL(window.location.origin + window.location.pathname);
     selectedJewel && url.searchParams.append('jewel', selectedJewel.value.toString());
@@ -131,11 +130,7 @@
     seed && url.searchParams.append('seed', seed.toString());
     circledNode && url.searchParams.append('location', circledNode.toString());
     mode && url.searchParams.append('mode', mode);
-    disabled.forEach((d) => url.searchParams.append('disabled', d.toString()));
-
-    Object.keys(selectedStats).forEach((s) => {
-      url.searchParams.append('stat', s.toString());
-    });
+    writeSearchGroups(url.searchParams, groups);
 
     goto(url.toString());
   };
@@ -145,24 +140,19 @@
     updateUrl();
   };
 
-  if (searchParams.has('disabled')) {
-    searchParams.getAll('disabled').forEach((d) => {
-      disabled.add(parseInt(d));
-    });
-  }
-
   const clickNode = (node: Node) => {
     if (node.isJewelSocket) {
       circledNode = node.skill;
       updateUrl();
     } else if (!node.isMastery) {
+      const { disabled } = groups[activeGroup];
       if (disabled.has(node.skill)) {
         disabled.delete(node.skill);
       } else {
         disabled.add(node.skill);
       }
       // Re-assign to update svelte
-      disabled = disabled;
+      groups = groups;
       updateUrl();
     }
   };
@@ -178,40 +168,77 @@
         value: id
       };
     })
-    .filter((s) => !(s.value in selectedStats));
+    .filter((s) => !(s.value in group.stats));
 
   let statSelector: Select;
   const selectStat = (stat: CustomEvent) => {
-    selectedStats[stat.detail.value] = {
+    groups[activeGroup].stats[stat.detail.value] = {
       weight: 1,
       min: 0,
       id: stat.detail.value
     };
-    selectedStats = selectedStats;
     statSelector.handleClear();
     updateUrl();
   };
 
   const removeStat = (id: number) => {
-    delete selectedStats[id];
+    delete groups[activeGroup].stats[id];
     // Re-assign to update svelte
-    selectedStats = selectedStats;
+    groups = groups;
     updateUrl();
   };
 
   const changeJewel = () => {
-    selectedStats = {};
+    groups.forEach((g) => (g.stats = {}));
+    groups = groups;
     updateUrl();
   };
 
+  const addGroup = () => {
+    // A new group starts with no passives, ready for the few it is about.
+    groups = [...groups, newSearchGroup(affectedNodes.map((n) => n.skill))];
+    activeGroup = groups.length - 1;
+    updateUrl();
+  };
+
+  const removeGroup = () => {
+    groups = groups.filter((_, i) => i !== activeGroup);
+    activeGroup = Math.min(activeGroup, groups.length - 1);
+    updateUrl();
+  };
+
+  // A ring in each group's colour marks the passives that group searches.
+  $: groupRings =
+    groups.length > 1
+      ? groups.map((g, i) => ({
+          color: groupColor(i),
+          nodes: affectedNodes.filter((n) => !g.disabled.has(n.skill)).map((n) => n.skill)
+        }))
+      : [];
+
   let results = false;
-  let minTotalWeight = 0;
   let searching = false;
+  let searchingGroup = 0;
   let currentSeed = 0;
   let searchResults: SearchResults;
   let searchJewel = 1;
   let searchConqueror: string | null = null;
-  const search = () => {
+  const groupQuery = (searchGroup: SearchGroup): ReverseSearchConfig => ({
+    jewel: selectedJewel.value,
+    // Keystones are the only conqueror-dependent passives, so under "Any" we
+    // drop them and any conqueror then yields the same rolls.
+    conqueror: isAnyConqueror ? conquerors[0].value : selectedConqueror.value,
+    nodes: affectedNodes
+      .filter((n) => !searchGroup.disabled.has(n.skill))
+      .filter((n) => !isAnyConqueror || !n.isKeystone)
+      .map((n) => data.TreeToPassive[n.skill])
+      .filter((n) => !!n)
+      .map((n) => n.Index),
+    stats: Object.keys(searchGroup.stats).map((stat) => searchGroup.stats[stat]),
+    minTotalWeight: searchGroup.minTotalWeight
+  });
+
+  const search = async () => {
     if (!circledNode) {
       return;
     }
@@ -221,31 +248,25 @@
     searching = true;
     searchResults = undefined;
 
-    const query: ReverseSearchConfig = {
-      jewel: selectedJewel.value,
-      // Keystones are the only conqueror-dependent passives, so under "Any" we
-      // drop them and any conqueror then yields the same rolls.
-      conqueror: isAnyConqueror ? conquerors[0].value : selectedConqueror.value,
-      nodes: affectedNodes
-        .filter((n) => !disabled.has(n.skill))
-        .filter((n) => !isAnyConqueror || !n.isKeystone)
-        .map((n) => data.TreeToPassive[n.skill])
-        .filter((n) => !!n)
-        .map((n) => n.Index),
-      stats: Object.keys(selectedStats).map((stat) => selectedStats[stat]),
-      minTotalWeight
-    };
+    // A group without stats would match no seed, so it is skipped rather than
+    // emptying the joined results.
+    const perGroup: SearchResultSet[] = [];
+    for (const [i, searchGroup] of groups.entries()) {
+      if (Object.keys(searchGroup.stats).length === 0) {
+        continue;
+      }
+      searchingGroup = i;
+      perGroup.push(
+        await syncWrap.search(
+          groupQuery(searchGroup),
+          proxy((s) => (currentSeed = s))
+        )
+      );
+    }
 
-    syncWrap
-      .search(
-        query,
-        proxy((s) => (currentSeed = s))
-      )
-      .then((result) => {
-        searchResults = result;
-        searching = false;
-        results = true;
-      });
+    searchResults = joinSearchResults(perGroup);
+    searching = false;
+    results = true;
   };
 
   let highlighted: number[] = [];
@@ -256,35 +277,37 @@
   };
 
   const selectAll = () => {
-    disabled.clear();
+    groups[activeGroup].disabled.clear();
     // Re-assign to update svelte
-    disabled = disabled;
+    groups = groups;
   };
 
   const selectAllNotables = () => {
     affectedNodes.forEach((n) => {
       if (n.isNotable) {
-        disabled.delete(n.skill);
+        groups[activeGroup].disabled.delete(n.skill);
       }
     });
     // Re-assign to update svelte
-    disabled = disabled;
+    groups = groups;
   };
 
   const selectAllPassives = () => {
     affectedNodes.forEach((n) => {
       if (!n.isNotable) {
-        disabled.delete(n.skill);
+        groups[activeGroup].disabled.delete(n.skill);
       }
     });
     // Re-assign to update svelte
-    disabled = disabled;
+    groups = groups;
   };
 
   const deselectAll = () => {
-    affectedNodes.filter((n) => !n.isJewelSocket && !n.isMastery).forEach((n) => disabled.add(n.skill));
+    affectedNodes
+      .filter((n) => !n.isJewelSocket && !n.isMastery)
+      .forEach((n) => groups[activeGroup].disabled.add(n.skill));
     // Re-assign to update svelte
-    disabled = disabled;
+    groups = groups;
   };
 
   let groupResults =
@@ -544,7 +567,8 @@
   {highlighted}
   {seed}
   highlightJewels={!circledNode}
-  disabled={[...disabled]}>
+  disabled={[...group.disabled]}
+  {groupRings}>
   {#if !collapsed}
     <div
       class="w-screen md:w-10/12 lg:w-2/3 xl:w-1/2 2xl:w-5/12 3xl:w-1/3 4xl:w-1/4 min-w-[820px] absolute top-0 left-0 bg-black/80 backdrop-blur-sm themed rounded-br-lg max-h-screen">
@@ -728,29 +752,62 @@
                 {/if}
               {:else if mode === 'stats'}
                 <div class="mt-4">
+                  <div class="flex flex-row">
+                    {#each groups as g, i}
+                      <button
+                        class="selection-button"
+                        class:selected={i === activeGroup}
+                        on:click={() => (activeGroup = i)}
+                        disabled={searching}>
+                        {#if groups.length > 1}
+                          <span class="group-dot" style="background: {groupColor(i)}" />
+                        {/if}
+                        Group {i + 1}
+                        {#if groups.length > 1 && Object.keys(g.stats).length === 0}
+                          (skipped)
+                        {/if}
+                      </button>
+                    {/each}
+                    <button class="selection-button" title="Add group" on:click={addGroup} disabled={searching}>
+                      +
+                    </button>
+                  </div>
+                  {#if groups.length > 1}
+                    <div class="mt-2 flex flex-row items-center justify-between text-sm text-neutral-400">
+                      <span>Seeds must match every group.</span>
+                      <button
+                        class="p-1 px-3 bg-red-500/40 rounded text-white"
+                        on:click={removeGroup}
+                        disabled={searching}>
+                        Remove Group {activeGroup + 1}
+                      </button>
+                    </div>
+                  {/if}
+                </div>
+                <div class="mt-4">
                   <h3 class="mb-2">Add Stat</h3>
                   <Select items={statItems} on:change={selectStat} bind:this={statSelector} />
                 </div>
-                {#if Object.keys(selectedStats).length > 0}
+                {#if Object.keys(group.stats).length > 0}
                   <div class="mt-4 flex flex-col overflow-auto min-h-[100px]">
-                    {#each Object.keys(selectedStats) as s}
+                    {#each Object.keys(group.stats) as s}
                       <div class="mb-4 flex flex-row items-start flex-col border-neutral-100/40 border-b pb-4">
                         <div>
                           <button
                             class="p-2 px-4 bg-red-500/40 rounded mr-2"
-                            on:click={() => removeStat(selectedStats[s].id)}>
+                            on:click={() => removeStat(group.stats[s].id)}>
                             -
                           </button>
-                          <span>{translateStat(selectedStats[s].id)}</span>
+                          <span>{translateStat(group.stats[s].id)}</span>
                         </div>
                         <div class="mt-2 flex flex-row">
                           <div class="mr-4 flex flex-row items-center">
                             <div class="mr-2">Min:</div>
-                            <input type="number" min="0" bind:value={selectedStats[s].min} />
+                            <input type="number" min="0" bind:value={groups[activeGroup].stats[s].min} />
                           </div>
                           <div class="flex flex-row items-center">
                             <div class="mr-2">Weight:</div>
-                            <input type="number" min="0" bind:value={selectedStats[s].weight} />
+                            <input type="number" min="0" bind:value={groups[activeGroup].stats[s].weight} />
                           </div>
                         </div>
                       </div>
@@ -759,7 +816,7 @@
                   <div class="flex flex-col mt-2">
                     <div class="flex flex-row items-center">
                       <div class="mr-2 min-w-fit">Min Total Weight:</div>
-                      <input type="number" min="0" bind:value={minTotalWeight} />
+                      <input type="number" min="0" bind:value={groups[activeGroup].minTotalWeight} />
                     </div>
                   </div>
                   <div class="flex flex-col mt-4">
@@ -767,25 +824,25 @@
                       <button
                         class="p-2 px-2 bg-yellow-500/40 rounded disabled:bg-yellow-900/40 mr-2"
                         on:click={selectAll}
-                        disabled={searching || disabled.size == 0}>
+                        disabled={searching || group.disabled.size == 0}>
                         Select All
                       </button>
                       <button
                         class="p-2 px-2 bg-yellow-500/40 rounded disabled:bg-yellow-900/40 mr-2"
                         on:click={selectAllNotables}
-                        disabled={searching || disabled.size == 0}>
+                        disabled={searching || group.disabled.size == 0}>
                         Notables
                       </button>
                       <button
                         class="p-2 px-2 bg-yellow-500/40 rounded disabled:bg-yellow-900/40 mr-2"
                         on:click={selectAllPassives}
-                        disabled={searching || disabled.size == 0}>
+                        disabled={searching || group.disabled.size == 0}>
                         Passives
                       </button>
                       <button
                         class="p-2 px-2 bg-yellow-500/40 rounded disabled:bg-yellow-900/40 flex-grow"
                         on:click={deselectAll}
-                        disabled={searching || disabled.size >= affectedNodes.length}>
+                        disabled={searching || group.disabled.size >= affectedNodes.length}>
                         Deselect
                       </button>
                     </div>
@@ -795,6 +852,7 @@
                         on:click={() => search()}
                         disabled={searching}>
                         {#if searching}
+                          {#if groups.length > 1}Group {searchingGroup + 1}:{/if}
                           {currentSeed} / {data.TimelessJewelSeedRanges[selectedJewel.value].Max}
                         {:else}
                           Search
@@ -850,8 +908,12 @@
     @apply bg-neutral-500/20 p-2 px-4 flex-grow;
   }
 
+  .selection-button:not(:last-child) {
+    @apply border-r-2 border-black;
+  }
+
   .selection-button:first-child {
-    @apply rounded-l border-r-2 border-black;
+    @apply rounded-l;
   }
 
   .selection-button:last-child {
@@ -860,6 +922,10 @@
 
   .selected {
     @apply bg-neutral-100/20;
+  }
+
+  .group-dot {
+    @apply inline-block w-2 h-2 rounded-full mr-1;
   }
 
   .grouped {

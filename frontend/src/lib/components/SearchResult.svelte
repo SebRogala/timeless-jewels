@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SearchWithSeed } from '../skill_tree';
   import { skillTree, translateStat, openTrade } from '../skill_tree';
+  import { groupColor } from '../search_groups';
 
   export let highlight: (newSeed: number, passives: number[]) => void;
   export let set: SearchWithSeed;
@@ -38,16 +39,23 @@
     </div>
     <button class="px-3 bg-blue-500/40 rounded" on:click={() => openTrade(jewel, conqueror, [set], platform, league, isLegacyTradersMode)}>Trade</button>
   </div>
-  {#each set.skills as skill}
-    <div class="mt-2">
-      <span>
-        {skillTree.nodes[skill.passive].name} ({skill.passive})
-      </span>
-      <ul class="list-disc pl-6 font-bold">
-        {#each Object.keys(skill.stats) as stat}
-          <li>{translateStat(stat, skill.stats[stat])}</li>
-        {/each}
-      </ul>
-    </div>
+  {#each set.groupMatches || [set] as groupMatch, i}
+    {#if set.groupMatches}
+      <div class="mt-2 font-bold" style="color: {groupColor(i)}">
+        Group {i + 1} (weight {groupMatch.weight})
+      </div>
+    {/if}
+    {#each groupMatch.skills as skill}
+      <div class="mt-2">
+        <span>
+          {skillTree.nodes[skill.passive].name} ({skill.passive})
+        </span>
+        <ul class="list-disc pl-6 font-bold">
+          {#each Object.keys(skill.stats) as stat}
+            <li>{translateStat(stat, skill.stats[stat])}</li>
+          {/each}
+        </ul>
+      </div>
+    {/each}
   {/each}
 </div>
