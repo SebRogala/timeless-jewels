@@ -25,8 +25,11 @@ export const newSearchGroup = (disabled: Iterable<number> = []): SearchGroup => 
 // groups existed load as a single group and a single group's link is unchanged.
 const paramKey = (base: string, index: number): string => (index === 0 ? base : `${base}${index + 1}`);
 
+// The group count comes from the URL, so it is capped before anything is allocated for it.
+export const MAX_SEARCH_GROUPS = 6;
+
 export const readSearchGroups = (params: URLSearchParams): SearchGroup[] => {
-  const count = Math.max(1, parseInt(params.get('groups') ?? '1') || 1);
+  const count = Math.min(MAX_SEARCH_GROUPS, Math.max(1, parseInt(params.get('groups') ?? '1') || 1));
 
   return Array.from({ length: count }, (_, i) => {
     const group = newSearchGroup(params.getAll(paramKey('disabled', i)).map((d) => parseInt(d)));

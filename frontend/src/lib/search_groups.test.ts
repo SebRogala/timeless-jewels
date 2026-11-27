@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SearchResults, SearchWithSeed } from './skill_tree';
-import { joinSearchResults, readSearchGroups, writeSearchGroups } from './search_groups';
+import { MAX_SEARCH_GROUPS, joinSearchResults, readSearchGroups, writeSearchGroups } from './search_groups';
 
 const match = (seed: number, weight: number, skills: { [passive: number]: { [stat: string]: number } }) => ({
   seed,
@@ -76,6 +76,15 @@ describe('search groups in the URL', () => {
     expect(groups).toHaveLength(1);
     expect(Object.keys(groups[0].stats)).toEqual(['5', '6']);
     expect([...groups[0].disabled]).toEqual([10, 11]);
+  });
+
+  it.each([
+    ['1000000000', MAX_SEARCH_GROUPS],
+    ['abc', 1],
+    ['-3', 1],
+    ['0', 1]
+  ])('reads groups=%s as %i group(s)', (groupsParam, expected) => {
+    expect(readSearchGroups(new URLSearchParams({ groups: groupsParam }))).toHaveLength(expected);
   });
 
   it('writes a single group with the same parameters as before groups existed', () => {

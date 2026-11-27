@@ -27,6 +27,7 @@
   } from '../../lib/skill_tree';
   import type { SearchGroup } from '../../lib/search_groups';
   import {
+    MAX_SEARCH_GROUPS,
     groupColor,
     joinSearchResults,
     newSearchGroup,
@@ -803,7 +804,11 @@
                         {/if}
                       </button>
                     {/each}
-                    <button class="selection-button" title="Add group" on:click={addGroup} disabled={searching}>
+                    <button
+                      class="selection-button"
+                      title="Add group"
+                      on:click={addGroup}
+                      disabled={searching || groups.length >= MAX_SEARCH_GROUPS}>
                       +
                     </button>
                   </div>
