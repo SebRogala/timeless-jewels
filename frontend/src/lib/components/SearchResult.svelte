@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SearchWithSeed, TradeStatus } from '../skill_tree';
+  import type { ExtraTradeGroup, SearchWithSeed, TradeStatus } from '../skill_tree';
   import { skillTree, translateStat, openTrade } from '../skill_tree';
 
   export let highlight: (newSeed: number, passives: number[]) => void;
@@ -10,6 +10,7 @@
   export let platform: string;
   export let league: string;
   export let tradeStatus: TradeStatus;
+  export let extraTradeGroups: ExtraTradeGroup[] = [];
 </script>
 
 <div
@@ -36,7 +37,7 @@
     <div class="font-bold text-orange-500 text-center">
       Seed {set.seed} (weight {set.weight})
     </div>
-    <button class="px-3 bg-blue-500/40 rounded" on:click={() => openTrade(jewel, conqueror, [set], platform, league, tradeStatus)}>Trade</button>
+    <button class="px-3 bg-blue-500/40 rounded" on:click={() => openTrade(jewel, conqueror, [set], platform, league, tradeStatus, extraTradeGroups)}>Trade</button>
   </div>
   {#each set.skills as skill}
     <div class="mt-2">

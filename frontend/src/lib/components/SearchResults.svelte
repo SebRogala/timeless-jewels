@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SearchResults, SearchWithSeed, TradeStatus } from '../skill_tree';
+  import type { ExtraTradeGroup, SearchResults, SearchWithSeed, TradeStatus } from '../skill_tree';
   import SearchResult from './SearchResult.svelte';
   import VirtualList from 'svelte-tiny-virtual-list';
 
@@ -12,6 +12,7 @@
   export let platform: string;
   export let league: string;
   export let tradeStatus: TradeStatus;
+  export let extraTradeGroups: ExtraTradeGroup[] = [];
 
   const computeSize = (r: SearchWithSeed) =>
     8 + 48 + r.skills.reduce((o, s) => o + 32 + Object.keys(s.stats).length * 24, 0);
@@ -44,7 +45,7 @@
             itemCount={searchResults.grouped[k].length}
             itemSize={searchResults.grouped[k].map(computeSize)}>
             <div slot="item" let:index let:style {style}>
-              <SearchResult set={searchResults.grouped[k][index]} {highlight} {jewel} {conqueror} {platform} {league} {tradeStatus} />
+              <SearchResult set={searchResults.grouped[k][index]} {highlight} {jewel} {conqueror} {platform} {league} {tradeStatus} {extraTradeGroups} />
             </div>
           </VirtualList>
         </div>
@@ -59,7 +60,7 @@
       itemCount={searchResults.raw.length}
       itemSize={searchResults.raw.map(computeSize)}>
       <div slot="item" let:index let:style {style}>
-        <SearchResult set={searchResults.raw[index]} {highlight} {jewel} {conqueror} {platform} {league} {tradeStatus} />
+        <SearchResult set={searchResults.raw[index]} {highlight} {jewel} {conqueror} {platform} {league} {tradeStatus} {extraTradeGroups} />
       </div>
     </VirtualList>
   </div>

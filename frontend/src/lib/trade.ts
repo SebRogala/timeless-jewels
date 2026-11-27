@@ -40,6 +40,83 @@ export const tradeStatNames: { [key: number]: { [key: string]: string } } = {
   }
 };
 
+export interface ExtraTradeStat {
+  id: string;
+  text: string;
+}
+
+/**
+ * Stats users can put into extra trade groups, per jewel type. Only Militant
+ * Faith rolls a variable mod besides its seed; the other timeless jewels have
+ * no second variable mod.
+ */
+export const extraTradeStats: { [key: number]: ExtraTradeStat[] } = {
+  4: [
+    { id: 'explicit.stat_1355915086', text: '#% increased Mana Cost Efficiency per 10 Devotion' },
+    { id: 'explicit.stat_1910205563', text: '+#% to all Elemental Resistances per 10 Devotion' },
+    { id: 'explicit.stat_2042813020', text: 'Regenerate # Mana per Second per 10 Devotion' },
+    {
+      id: 'explicit.stat_1810368194',
+      text: '#% increased Effect of non-Damaging Ailments on Enemies per 10 Devotion'
+    },
+    { id: 'explicit.stat_1724614884', text: '#% increased Area Damage per 10 Devotion' },
+    { id: 'explicit.stat_2585926696', text: '#% increased effect of Non-Curse Auras per 10 Devotion' },
+    { id: 'explicit.stat_2697019412', text: '#% increased Brand Damage per 10 Devotion' },
+    { id: 'explicit.stat_970844066', text: 'Channelling Skills deal #% increased Damage per 10 Devotion' },
+    { id: 'explicit.stat_4235333770', text: '#% increased Duration of Curses on you per 10 Devotion' },
+    { id: 'explicit.stat_730530528', text: '#% reduced Elemental Ailment Duration on you per 10 Devotion' },
+    { id: 'explicit.stat_3103189267', text: '#% increased Elemental Damage per 10 Devotion' },
+    { id: 'explicit.stat_2830135449', text: 'Minions have +# to Accuracy Rating per 10 Devotion' },
+    { id: 'explicit.stat_3808469650', text: '#% increased Minion Attack and Cast Speed per 10 Devotion' },
+    { id: 'explicit.stat_2803981661', text: '#% increased Defences from Equipped Shield per 10 Devotion' },
+    { id: 'explicit.stat_2566390555', text: '#% increased Totem Damage per 10 Devotion' },
+    // Rolls only on jewels from before 3.29.
+    { id: 'explicit.stat_3293275880', text: '#% reduced Mana Cost of Skills per 10 Devotion (Legacy)' }
+  ]
+};
+
+export interface ExtraTradeFilter {
+  id: string;
+  min?: number | null;
+  max?: number | null;
+}
+
+export interface ExtraTradeGroup {
+  type: 'and' | 'or';
+  filters: ExtraTradeFilter[];
+  enabled: boolean;
+}
+
+const isOptionalNumber = (v: unknown) => v === undefined || v === null || typeof v === 'number';
+
+const isExtraTradeFilter = (f: unknown): f is ExtraTradeFilter =>
+  typeof f === 'object' &&
+  f !== null &&
+  typeof (f as ExtraTradeFilter).id === 'string' &&
+  isOptionalNumber((f as ExtraTradeFilter).min) &&
+  isOptionalNumber((f as ExtraTradeFilter).max);
+
+const isExtraTradeGroup = (g: unknown): g is ExtraTradeGroup =>
+  typeof g === 'object' &&
+  g !== null &&
+  ['and', 'or'].includes((g as ExtraTradeGroup).type) &&
+  typeof (g as ExtraTradeGroup).enabled === 'boolean' &&
+  Array.isArray((g as ExtraTradeGroup).filters) &&
+  (g as ExtraTradeGroup).filters.every(isExtraTradeFilter);
+
+/**
+ * Validate stored extra groups, keyed by jewel type. A jewel's entry is kept
+ * only when every group in it is well-formed; anything else is dropped.
+ */
+export const parseExtraTradeGroups = (stored: unknown): { [key: number]: ExtraTradeGroup[] } => {
+  if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(stored).filter(([, groups]) => Array.isArray(groups) && groups.every(isExtraTradeGroup))
+  );
+};
+
 const platformRealms: { [key: string]: string } = {
   PC: '',
   Xbox: 'xbox',
@@ -97,6 +174,27 @@ interface TradeStatGroup {
   disabled: boolean;
 }
 
+interface TradeExtraFilter {
+  id: string;
+  value: { min?: number; max?: number };
+}
+interface TradeExtraStatGroup {
+  type: 'and' | 'or';
+  filters: TradeExtraFilter[];
+  disabled: boolean;
+}
+
+const toTradeExtraFilter = ({ id, min, max }: ExtraTradeFilter): TradeExtraFilter => {
+  const value: TradeExtraFilter['value'] = {};
+  if (typeof min === 'number' && Number.isFinite(min)) {
+    value.min = min;
+  }
+  if (typeof max === 'number' && Number.isFinite(max)) {
+    value.max = max;
+  }
+  return { id, value };
+};
+
 /**
  * How many seeds fit into one trade link.
  *
@@ -119,12 +217,15 @@ export const seedsPerQuery = (jewel: number, conqueror: string | null): number =
  *
  * Results beyond `seedsPerQuery` are dropped; use `constructQueries` to spread
  * a larger result set across several links.
+ *
+ * `extraGroups` are appended after the seed groups; empty groups are skipped.
  */
 export const constructQuery = <T extends SeedRef>(
   jewel: number,
   conqueror: string | null,
   result: T[],
-  status: TradeStatus = defaultTradeStatus
+  status: TradeStatus = defaultTradeStatus,
+  extraGroups: ExtraTradeGroup[] = []
 ) => {
   const max_query_length = max_filter_length * max_filters;
 
@@ -212,7 +313,18 @@ export const constructQuery = <T extends SeedRef>(
   return {
     query: {
       status: { option: status },
-      stats: final_query
+      stats: [
+        ...final_query,
+        ...extraGroups
+          .filter((g) => g.filters.length > 0)
+          .map(
+            (g): TradeExtraStatGroup => ({
+              type: g.type,
+              filters: g.filters.map(toTradeExtraFilter),
+              disabled: !g.enabled
+            })
+          )
+      ]
     },
     sort: { price: 'asc' }
   };
@@ -229,9 +341,12 @@ export const constructQueries = <T extends SeedRef>(
   jewel: number,
   conqueror: string | null,
   results: T[],
-  status: TradeStatus = defaultTradeStatus
+  status: TradeStatus = defaultTradeStatus,
+  extraGroups: ExtraTradeGroup[] = []
 ): TradeQuery[] =>
-  chunk(results, seedsPerQuery(jewel, conqueror)).map((batch) => constructQuery(jewel, conqueror, batch, status));
+  chunk(results, seedsPerQuery(jewel, conqueror)).map((batch) =>
+    constructQuery(jewel, conqueror, batch, status, extraGroups)
+  );
 
 export const tradeUrl = (platform: string, league: string): string => {
   if (!platform || typeof platform !== 'string') {
@@ -261,5 +376,6 @@ export const openTrade = <T extends SeedRef>(
   results: T[],
   platform: string,
   league: string,
-  status: TradeStatus = defaultTradeStatus
-) => openQuery(constructQuery(jewel, conqueror, results, status), platform, league);
+  status: TradeStatus = defaultTradeStatus,
+  extraGroups: ExtraTradeGroup[] = []
+) => openQuery(constructQuery(jewel, conqueror, results, status, extraGroups), platform, league);
