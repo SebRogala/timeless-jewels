@@ -22,9 +22,9 @@
         spread
         label="Batch {i + 1}, {size} seeds{opened.has(i) ? ', opened' : ''}"
         on:click={() => onOpen(i)}>
-        <span class="inline-flex items-center gap-1">
+        <span class="inline-flex items-center gap-0.5">
           {#if opened.has(i)}
-            <Icon name="check" size={14} />
+            <Icon name="check" size={12} />
           {/if}
           Batch {i + 1}
         </span>

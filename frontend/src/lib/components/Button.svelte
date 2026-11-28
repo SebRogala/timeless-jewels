@@ -1,6 +1,5 @@
 <script lang="ts">
   type Variant =
-    | 'neutral'
     | 'pressed'
     | 'blue'
     | 'green'
@@ -12,7 +11,7 @@
     | 'progress'
     | 'link';
 
-  export let variant: Variant = 'neutral';
+  export let variant: Variant;
   export let size: 'md' | 'sm' = 'md';
   export let full = false;
   export let spread = false;
@@ -60,10 +59,6 @@
     @apply h-7 px-2 text-xs;
   }
 
-  .neutral {
-    @apply bg-neutral-800 hover:bg-neutral-700;
-  }
-
   .pressed {
     @apply bg-neutral-700;
   }
@@ -101,7 +96,7 @@
   }
 
   .spread {
-    @apply justify-between gap-1;
+    @apply justify-between gap-1 px-1 text-[11px];
   }
 
   .link {
