@@ -11,6 +11,8 @@
 
   export let stats: ExtraTradeStat[];
   export let groups: ExtraTradeGroup[] = [];
+  // Groups that apply to trade links: enabled and with at least one stat.
+  export let activeCount: number;
   export let tradeCount: number;
   export let onBack: () => void;
   export let onTrade: () => void;
@@ -28,7 +30,6 @@
   }));
 
   $: statText = Object.fromEntries(stats.map((s) => [s.id, s.text]));
-  $: activeCount = groups.filter((g) => g.enabled && g.filters.length > 0).length;
 
   const statItems = (group: ExtraTradeGroup) =>
     stats.filter((s) => !group.filters.some((f) => f.id === s.id)).map((s) => ({ value: s.id, label: s.text }));

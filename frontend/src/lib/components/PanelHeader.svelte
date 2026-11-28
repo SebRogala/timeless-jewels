@@ -19,7 +19,6 @@
   <span class="flex-1" />
   {#if showViewSwitch}
     <SegmentedControl
-      role="tablist"
       label="View"
       options={views}
       value={view}

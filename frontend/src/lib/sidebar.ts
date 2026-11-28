@@ -1,13 +1,18 @@
 export const SIDEBAR_WIDTH_KEY = 'sidebarWidth';
 export const SIDEBAR_MIN_WIDTH = 360;
 
-const defaultWidth = (viewportWidth: number): number => (viewportWidth >= 1600 ? 440 : 400);
+// The tree keeps at least half the viewport; below a 720px viewport the minimum wins.
+export const sidebarMaxWidth = (viewportWidth: number): number =>
+  Math.max(SIDEBAR_MIN_WIDTH, Math.round(viewportWidth / 2));
 
-// The tree keeps at least half the viewport.
 export const clampSidebarWidth = (width: number, viewportWidth: number): number =>
-  Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(width, viewportWidth / 2)));
+  Math.max(SIDEBAR_MIN_WIDTH, Math.min(Math.round(width), sidebarMaxWidth(viewportWidth)));
 
-export const initialSidebarWidth = (stored: string | null, viewportWidth: number): number => {
+/** The width the user asked for (stored, else the default for this viewport), before clamping. */
+export const preferredSidebarWidth = (stored: string | null, viewportWidth: number): number => {
   const width = parseInt(stored ?? '');
-  return clampSidebarWidth(Number.isFinite(width) ? width : defaultWidth(viewportWidth), viewportWidth);
+  if (Number.isFinite(width)) {
+    return width;
+  }
+  return viewportWidth >= 1600 ? 440 : 400;
 };

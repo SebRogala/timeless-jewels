@@ -30,6 +30,8 @@
   export let disabled: number[] = [];
   export let highlightJewels = false;
   export let groupRings: { color: string; nodes: number[] }[] = [];
+  // Room kept clear at the top-right for controls laid over the tree, so the frame-time readout stays visible.
+  export let readoutInset = 0;
 
   const slowTime = derived(t, (values) => {
     if ((!highlighted || !highlighted.length) && !highlightJewels) {
@@ -144,10 +146,12 @@
     return result;
   };
 
-  let mousePos: Point = {
+  const offCanvas: Point = {
     x: Number.MIN_VALUE,
     y: Number.MIN_VALUE
   };
+
+  let mousePos: Point = offCanvas;
 
   let cursor = 'unset';
 
@@ -479,7 +483,7 @@
     const end = window.performance.now();
     perf.record('canvas: full render', end - start);
 
-    context.fillText(`${(end - start).toFixed(1)}ms`, width - 5, 17);
+    context.fillText(`${(end - start).toFixed(1)}ms`, width - 5 - readoutInset, 17);
   }) as RenderFunc;
 
   let downX = 0;
@@ -488,18 +492,32 @@
   let startX = 0;
   let startY = 0;
 
+  let surface: HTMLDivElement;
+
+  // Window pointer events report offsets against whatever element is under the pointer,
+  // so positions are measured from the canvas container instead.
+  const canvasPoint = (event: MouseEvent): Point => {
+    const rect = surface.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+
+  const isOnCanvas = (event: Event) => event.target instanceof HTMLCanvasElement && surface.contains(event.target);
+
+  const leaveCanvas = () => {
+    mousePos = offCanvas;
+    hoveredNode = undefined;
+  };
+
   let down = false;
   const mouseDown = (event: MouseEvent) => {
+    const point = canvasPoint(event);
     down = true;
-    downX = event.offsetX;
-    downY = event.offsetY;
+    downX = point.x;
+    downY = point.y;
     startX = offsetX;
     startY = offsetY;
 
-    mousePos = {
-      x: event.offsetX,
-      y: event.offsetY
-    };
+    mousePos = point;
 
     if (hoveredNode) {
       clickNode(hoveredNode);
@@ -511,22 +529,24 @@
       down = false;
     }
 
-    mousePos = {
-      x: event.offsetX,
-      y: event.offsetY
-    };
+    if (isOnCanvas(event)) {
+      mousePos = canvasPoint(event);
+    } else {
+      leaveCanvas();
+    }
   };
 
   const mouseMove = (event: MouseEvent) => {
     if (down) {
-      offsetX = startX - (downX - event.offsetX) * scaling;
-      offsetY = startY - (downY - event.offsetY) * scaling;
+      const point = canvasPoint(event);
+      offsetX = startX - (downX - point.x) * scaling;
+      offsetY = startY - (downY - point.y) * scaling;
+      mousePos = point;
+    } else if (isOnCanvas(event)) {
+      mousePos = canvasPoint(event);
+    } else if (mousePos !== offCanvas) {
+      leaveCanvas();
     }
-
-    mousePos = {
-      x: event.offsetX,
-      y: event.offsetY
-    };
   };
 
   const onScroll = (event: WheelEvent) => {
@@ -563,7 +583,7 @@
 
 <svelte:window on:pointerup={mouseUp} on:pointermove={mouseMove} />
 
-<div class="w-full h-full overflow-hidden" bind:clientWidth={width} bind:clientHeight={height}>
+<div class="w-full h-full overflow-hidden" bind:this={surface} bind:clientWidth={width} bind:clientHeight={height}>
   {#if width && height}
     <div style="touch-action: none; cursor: {cursor}">
       <Canvas {width} {height} on:pointerdown={mouseDown} on:wheel={onScroll}>

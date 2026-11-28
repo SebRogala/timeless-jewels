@@ -42,6 +42,7 @@
   import Note from '../../lib/components/Note.svelte';
   import NumberInput from '../../lib/components/NumberInput.svelte';
   import PanelHeader from '../../lib/components/PanelHeader.svelte';
+  import PanelHeading from '../../lib/components/PanelHeading.svelte';
   import SearchSidebar from '../../lib/components/SearchSidebar.svelte';
   import SeedStatList from '../../lib/components/SeedStatList.svelte';
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte';
@@ -253,12 +254,14 @@
   // Trade links opened since the search started; marks only, never stored.
   let openedSeeds = new Set<number>();
   let openedBatches = new Set<number>();
+  // Trade + replaces the results list in the panel while open.
+  let showExtraTrade = false;
 
   let results = false;
   let searching = false;
   let searchingGroup = 0;
   let currentSeed = 0;
-  let searchResults: SearchResults;
+  let searchResults: SearchResultSet | undefined;
   let searchJewel = 1;
   let searchConqueror: string | null = null;
   const groupQuery = (searchGroup: SearchGroup): ReverseSearchConfig => ({
@@ -285,6 +288,7 @@
     searchConqueror = isAnyConqueror ? null : selectedConqueror.value;
     searching = true;
     searchResults = undefined;
+    showExtraTrade = false;
     openedSeeds = new Set();
     openedBatches = new Set();
 
@@ -584,7 +588,7 @@
   const extraTradeGroups = loadExtraTradeGroups();
   $: saveExtraTradeGroups(extraTradeGroups);
   $: searchExtraTradeGroups = extraTradeGroups[searchJewel] ?? [];
-  let showExtraTrade = false;
+  $: activeExtraTradeGroups = searchExtraTradeGroups.filter((g) => g.enabled && g.filters.length > 0).length;
 
   // A trade link holds a limited number of seeds, so a large result set is
   // spread over several links rather than being truncated.
@@ -632,6 +636,7 @@
   const showView = (view: 'config' | 'results') => {
     results = view === 'results';
     showTradeLinks = false;
+    showExtraTrade = false;
   };
 
   $: seedRange = selectedJewel ? data.TimelessJewelSeedRanges[selectedJewel.value] : undefined;
@@ -657,7 +662,8 @@
       {seed}
       highlightJewels={!circledNode}
       disabled={[...group.disabled]}
-      {groupRings}>
+      {groupRings}
+      readoutInset={collapsed ? 52 : 0}>
       <div class="text-orange-500 absolute bottom-0 right-0 m-2">
         <a href="https://github.com/Vilsol/timeless-jewels" target="_blank" rel="noopener">Source (Github)</a>
       </div>
@@ -807,7 +813,7 @@
             {/if}
 
             {#if !circledNode}
-              <Note tone="heading">Click on a jewel socket</Note>
+              <PanelHeading>Click on a jewel socket</PanelHeading>
             {/if}
           {/if}
         {/if}
@@ -832,6 +838,7 @@
         <ExtraTradeGroups
           stats={extraTradeStats[searchJewel]}
           bind:groups={extraTradeGroups[searchJewel]}
+          activeCount={activeExtraTradeGroups}
           tradeCount={tradeQueries.length}
           onBack={() => (showExtraTrade = false)}
           onTrade={tradeFromExtra} />
@@ -840,9 +847,7 @@
           tradeCount={tradeQueries.length}
           bind:batchesOpen={showTradeLinks}
           bind:grouped={groupResults}
-          tradePlusCount={extraTradeStats[searchJewel]
-            ? searchExtraTradeGroups.filter((g) => g.enabled && g.filters.length > 0).length
-            : null}
+          tradePlusCount={extraTradeStats[searchJewel] ? activeExtraTradeGroups : null}
           summary={tradeSummary}
           onTradeSingle={tradeSingle}
           onTradePlus={() => (showExtraTrade = true)}>
